@@ -93,3 +93,9 @@
   * **Endpoints:** `config=1, interface=0, alt=0, ep0In=0x81 (512), ep0Out=0x02 (512), ep1In=0x83 (512), ep1Out=0x04 (512)`.
   * **`/tmp_bt` (M3 constraint):** `mounted=yes, tmpfs=yes, dir=yes` — `none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0` (~1,024 KB total; `demo_native_tab7_ram_en.so` is `469,852` bytes, leaving ~565 KB headroom).
 * **Minor Follow-Up (Non-Blocking):** Narrow-screen truncation on the device card (`Disco...` button and `Build: 3711...` chip in `camera_connection_screen.dart`).
+
+## M3 Design Status (Pending Implementation)
+- **Design & Safety Spec:** `docs/M3_DESIGN_AND_SAFETY.md` (status: design only, zero M3 production code written, `NotImplementedInjectionService` unchanged).
+- **Upstream blockers resolved:** `tools/ram_loader/__init__.py`, `tools/vendor/pmca/platform/backend/senser.py`, and `tools/vendor/pmca/usb/sony.py` verified (`ep=0` `FileControl` `0xFF01`, shared `sequence` counter, `DEFAULT_ENTRY = 0x10100`, 256 B `ELF32` header).
+- **Explicitly excluded from M3 v1:** Kernel modules (`a7r3_fl4.ko`, `a7r3_lut_probe.ko`, etc.) and optional dual-HUD payload (`gen_dual_hud_payload.py`).
+- **Next gate before `Arm32ElfBuilder.kt`:** Capture Python/Keystone golden hex vectors locally (plus confirm clipped `struct.pack_into` literal at offset 16 in `tools/ram_loader/__init__.py`), and decide GPL-3.0 / MIT notice handling if distributing APKs.
