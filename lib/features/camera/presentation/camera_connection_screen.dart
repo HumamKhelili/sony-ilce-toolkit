@@ -6,6 +6,9 @@ import 'package:sony_ilce_toolkit/app/widgets/empty_state.dart';
 import 'package:sony_ilce_toolkit/app/widgets/error_banner.dart';
 import 'package:sony_ilce_toolkit/app/widgets/status_chip.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_connection_state.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/camera_device.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/camera_firmware.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/m2_session_status.dart';
 import 'package:sony_ilce_toolkit/features/camera/presentation/camera_provider.dart';
 
 class CameraConnectionScreen extends ConsumerStatefulWidget {
@@ -26,9 +29,14 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
   Widget build(BuildContext context) {
     final connectionState = ref.watch(cameraProvider);
     final m1Status = ref.watch(m1StatusProvider);
+    final m2Status = ref.watch(m2StatusProvider);
     final notifier = ref.read(cameraProvider.notifier);
     final m1Notifier = ref.read(m1StatusProvider.notifier);
+    final m2Notifier = ref.read(m2StatusProvider.notifier);
     final devices = notifier.detectedDevices;
+    final isConnectedService = connectionState is Connected &&
+        connectionState.vendorId == 0x054C &&
+        connectionState.productId == 0x0336;
 
     return Scaffold(
       appBar: AppBar(
@@ -50,7 +58,11 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
             _buildStatusHeader(context, connectionState),
             if (connectionState is Connected || m1Status.state != 'IDLE') ...[
               const SizedBox(height: 12),
-              _buildM1ControlCard(context, connectionState, m1Status, m1Notifier),
+              _buildM1ControlCard(context, connectionState, m1Status, m2Status, m1Notifier),
+            ],
+            if (isConnectedService || m2Status.state != 'IDLE') ...[
+              const SizedBox(height: 12),
+              _buildM2ProbeCard(context, connectionState, m1Status, m2Status, m2Notifier),
             ],
             const SizedBox(height: 20),
             Text(
@@ -112,18 +124,15 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
                                       maxLines: 5,
                                     ),
                                     const SizedBox(height: 60),
-                                    Row(
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
                                       children: [
                                         StatusChip(
                                           label: device.isSonyCamera ? 'Sony Alpha' : 'Generic USB',
                                           color: device.isSonyCamera ? Colors.orange : Colors.grey,
                                         ),
-                                        const SizedBox(width: 8),
-                                        const StatusChip(
-                                          label: 'Firmware: Unknown',
-                                          color: Colors.blueGrey,
-                                          icon: Icons.help_outline,
-                                        ),
+                                        _buildDeviceFirmwareChip(device, m2Status),
                                       ],
                                     ),
                                   ],
@@ -158,6 +167,57 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
         ),
       ),
     );
+  }
+
+  Widget _buildDeviceFirmwareChip(CameraDevice device, M2SessionStatus m2Status) {
+    final report = m2Status.report;
+    if (report != null && m2Status.deviceId == device.deviceId) {
+      final status = report.parsedCompatibilityStatus;
+      final build = report.buildNumber;
+      if (build != null && build.isNotEmpty) {
+        return StatusChip(
+          label: 'Build: $build',
+          color: _compatibilityColor(status),
+          icon: _compatibilityIcon(status),
+        );
+      }
+      return StatusChip(
+        label: 'Compatibility: ${report.compatibilityStatus}',
+        color: _compatibilityColor(status),
+        icon: _compatibilityIcon(status),
+      );
+    }
+    return const StatusChip(
+      label: 'Firmware: Unknown',
+      color: Colors.blueGrey,
+      icon: Icons.help_outline,
+    );
+  }
+
+  Color _compatibilityColor(CompatibilityStatus status) {
+    switch (status) {
+      case CompatibilityStatus.compatible:
+        return Colors.green;
+      case CompatibilityStatus.unverified:
+        return Colors.orange;
+      case CompatibilityStatus.incompatible:
+        return Colors.red;
+      case CompatibilityStatus.unknown:
+        return Colors.blueGrey;
+    }
+  }
+
+  IconData _compatibilityIcon(CompatibilityStatus status) {
+    switch (status) {
+      case CompatibilityStatus.compatible:
+        return Icons.verified_outlined;
+      case CompatibilityStatus.unverified:
+        return Icons.warning_amber_outlined;
+      case CompatibilityStatus.incompatible:
+        return Icons.block;
+      case CompatibilityStatus.unknown:
+        return Icons.help_outline;
+    }
   }
 
   Widget _buildStatusHeader(BuildContext context, CameraConnectionState state) {
@@ -218,6 +278,7 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
     BuildContext context,
     CameraConnectionState connectionState,
     M1SwitchStatus m1Status,
+    M2SessionStatus m2Status,
     M1Notifier m1Notifier,
   ) {
     final isConnectedMsc = connectionState is Connected &&
@@ -226,6 +287,7 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
     final isConnectedService = connectionState is Connected &&
         connectionState.vendorId == 0x054C &&
         connectionState.productId == 0x0336;
+    final anyRunning = m1Status.isRunning || m2Status.isRunning;
 
     return AppCard(
       backgroundColor: (m1Status.isServiceModeReady || m1Status.isNormalUsbModeReady)
@@ -286,13 +348,13 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (!m1Status.isRunning && isConnectedMsc)
+              if (!anyRunning && isConnectedMsc)
                 ElevatedButton.icon(
                   onPressed: () => m1Notifier.startM1Switch(),
                   icon: const Icon(Icons.bolt),
                   label: const Text('Switch to Service Mode'),
                 ),
-              if (!m1Status.isRunning && isConnectedService)
+              if (!anyRunning && isConnectedService)
                 ElevatedButton.icon(
                   onPressed: () => m1Notifier.startReturnToNormalUsbMode(),
                   icon: const Icon(Icons.undo),
@@ -313,6 +375,252 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildM2ProbeCard(
+    BuildContext context,
+    CameraConnectionState connectionState,
+    M1SwitchStatus m1Status,
+    M2SessionStatus m2Status,
+    M2Notifier m2Notifier,
+  ) {
+    final isConnectedService = connectionState is Connected &&
+        connectionState.vendorId == 0x054C &&
+        connectionState.productId == 0x0336;
+    final anyRunning = m1Status.isRunning || m2Status.isRunning;
+    final report = m2Status.report;
+
+    return AppCard(
+      backgroundColor: m2Status.isReady
+          ? Colors.green.withValues(alpha: 0.12)
+          : m2Status.isFailed
+              ? Colors.red.withValues(alpha: 0.1)
+              : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                m2Status.isReady
+                    ? Icons.terminal
+                    : m2Status.isFailed
+                        ? Icons.error_outline
+                        : Icons.troubleshoot,
+                color: m2Status.isReady
+                    ? Colors.green
+                    : m2Status.isFailed
+                        ? Colors.red
+                        : Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'M2 Read-Only Probe (${m2Status.state})',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (m2Status.isRunning) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 8),
+          ],
+          Text(
+            m2Status.state == 'IDLE'
+                ? 'Authenticates Service Mode terminal, sends PING, and runs read-only checks for model/build, im.elf, and /tmp_bt.'
+                : m2Status.message,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (m2Status.errorCode != null && (m2Status.isFailed || m2Status.isCancelled)) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Code: ${m2Status.errorCode}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.redAccent),
+            ),
+          ],
+          if (m2Status.pingOk || m2Status.terminalAlreadyOpen || report != null) ...[
+            const SizedBox(height: 10),
+            _buildInfoRow(
+              context,
+              'Terminal',
+              m2Status.terminalAlreadyOpen ? 'Already open (reused)' : 'Opened fresh',
+            ),
+            _buildInfoRow(
+              context,
+              'PING',
+              m2Status.pingOk
+                  ? 'OK${(m2Status.pingResponse != null && m2Status.pingResponse!.isNotEmpty) ? ' (${m2Status.pingResponse})' : ''}'
+                  : 'Not verified',
+            ),
+          ],
+          if (report != null) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                StatusChip(
+                  label: 'Compatibility: ${report.compatibilityStatus}',
+                  color: _compatibilityColor(report.parsedCompatibilityStatus),
+                  icon: _compatibilityIcon(report.parsedCompatibilityStatus),
+                ),
+                StatusChip(
+                  label: report.firmwareVerified ? 'Firmware: Verified' : 'Firmware: Unverified',
+                  color: report.firmwareVerified ? Colors.green : Colors.blueGrey,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _buildInfoRow(
+              context,
+              'Model',
+              '${report.modelName ?? 'Unknown'}${(report.modelSource != null && report.modelSource!.isNotEmpty) ? ' (${report.modelSource})' : ''}',
+            ),
+            _buildInfoRow(
+              context,
+              'Build',
+              report.buildNumber ?? 'Unknown',
+            ),
+            _buildInfoRow(
+              context,
+              'im.elf',
+              _formatImElfSummary(report),
+            ),
+            if (report.libcBaseHex != null || report.libdlBaseHex != null)
+              _buildInfoRow(
+                context,
+                'Core Libs',
+                'libc=${report.libcBaseHex ?? 'missing'}, libdl=${report.libdlBaseHex ?? 'missing'}',
+              ),
+            if (report.requiredLibsFound.isNotEmpty || report.requiredLibsMissing.isNotEmpty)
+              _buildInfoRow(
+                context,
+                'Required Libs',
+                'found=${report.requiredLibsFound.length}'
+                    '${report.requiredLibsMissing.isNotEmpty ? ', missing=${report.requiredLibsMissing.join(', ')}' : ''}',
+              ),
+            _buildInfoRow(
+              context,
+              '/tmp_bt',
+              _formatTmpBtSummary(report),
+            ),
+            if (report.endpoints != null && report.endpoints!.isNotEmpty)
+              _buildInfoRow(
+                context,
+                'Endpoints',
+                report.endpoints!.entries.map((e) => '${e.key}=${e.value}').join(', '),
+              ),
+            if (report.warnings.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ...report.warnings.map(
+                (w) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, size: 16, color: Colors.orange),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          w,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.orange),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            if (report.tmpBtRawMounts.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              SelectableText(
+                report.tmpBtRawMounts.trim(),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      color: Colors.grey,
+                    ),
+              ),
+            ],
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!anyRunning && isConnectedService)
+                ElevatedButton.icon(
+                  onPressed: () => m2Notifier.startM2Probe(),
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Run M2 Read-Only Probe'),
+                ),
+              if (m2Status.isRunning)
+                OutlinedButton.icon(
+                  onPressed: () => m2Notifier.cancelM2Probe(),
+                  icon: const Icon(Icons.cancel),
+                  label: const Text('Cancel Probe'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Strictly read-only probe — zero writes, zero /tmp_bt changes, zero ELF loading (M3 deferred).',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatImElfSummary(M2RuntimeReport report) {
+    final pid = report.imElfPid != null ? 'PID ${report.imElfPid}' : 'not found';
+    final match = report.imElfMatchesDefault158 == null
+        ? ''
+        : report.imElfMatchesDefault158!
+            ? ' (default 158)'
+            : ' (non-default, expected 158)';
+    final comm = (report.imElfComm != null && report.imElfComm!.isNotEmpty)
+        ? ' [${report.imElfComm}]'
+        : '';
+    return '$pid$match$comm';
+  }
+
+  String _formatTmpBtSummary(M2RuntimeReport report) {
+    final parts = <String>[
+      'mounted=${report.tmpBtMounted ? 'yes' : 'no'}',
+      'tmpfs=${report.tmpBtIsTmpfs ? 'yes' : 'no'}',
+      'dir=${report.tmpBtDirExists ? 'yes' : 'no'}',
+    ];
+    if (report.tmpBtAvailKb != null) {
+      parts.add('avail=${report.tmpBtAvailKb} KB');
+    }
+    return parts.join(', ');
+  }
+
+  Widget _buildInfoRow(BuildContext context, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 96,
+            child: Text(
+              '$label:',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         ],
       ),
     );

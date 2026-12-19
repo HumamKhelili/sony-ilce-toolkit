@@ -69,3 +69,27 @@
 
 ## 7. Immediate Next Step
 - Port M2 wire specification from upstream `a7r3-ram-extension-menu` (`mobile/termux/` + `tools/ram_loader/terminal_shell.py` + `tools/vendor/pmca/`), and review licensing requirements (`tools/vendor/pmca/LICENSE-MIT.txt` vs repository GPL-3.0).
+
+---
+
+## M2 — Authenticated Read-Only Service Mode Probe (PASSED — 2026-12-19)
+
+* **Status:** Physically validated on ILCE-7RM3 (FW 3.10) over USB OTG. Strictly read-only — zero writes, zero `/tmp_bt` changes, zero ELF loading. **M3 remains deferred.**
+* **Base Commit:** `23af026404a5134a12a61252ff38c83d28d5a001`
+* **Release APK (`arm64-v8a`, JDK 17):** `build/app/outputs/flutter-apk/app-release.apk`
+  * Size: `17,396,673` bytes (`16.6 MB`)
+  * Built: `2026-12-19 16:35:51`
+  * SHA-256: `034EB48109D72AECBABD31CE6584BB4F53A041735833ED9AF7E92E547DD3B21D`
+* **Automated Verification:**
+  * Android JVM unit tests (`:app:testDebugUnitTest`): 68/68 passing.
+  * Flutter tests (`camera_scan_sync_test.dart`, `extension_payload_test.dart`, `m2_session_test.dart`, `widget_test.dart`): all passing (stale `test/m2_status_widget_test.dart` removed).
+  * `flutter analyze`: 0 errors, 0 warnings, 0 issues in M2 files (5 pre-existing `info` lints untouched).
+* **Physical Camera Results (ILCE-7RM3, `/dev/bus/usb/001/003`, `0x054C:0x0336`):**
+  * **Probe #1 (fresh):** `READY` — `Terminal: Opened fresh`, `PING: OK (PING)`.
+  * **Probe #2 (idempotency):** `READY` — `Terminal: Already open (reused)`, `PING: OK (PING)`.
+  * **Recovery (`StopSenser`):** Returned cleanly to normal USB Mass Storage (`0x054C:0x0BFF`).
+  * **Model / Build:** `ILCE-7RM3 (/version.txt build map)` / `37113_08.2019110603` (`compatible`, `Firmware: Verified`). Non-fatal warning: `ProductInfo(1,1): Senser ProductInfo error 128` (fallback succeeded).
+  * **Process & Libs:** `im.elf` `PID 158 (default 158) [im.elf]`, `libc=0x042b8000`, `libdl=0x040e7000`, required libs `found=6` (0 missing).
+  * **Endpoints:** `config=1, interface=0, alt=0, ep0In=0x81 (512), ep0Out=0x02 (512), ep1In=0x83 (512), ep1Out=0x04 (512)`.
+  * **`/tmp_bt` (M3 constraint):** `mounted=yes, tmpfs=yes, dir=yes` — `none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0` (~1,024 KB total; `demo_native_tab7_ram_en.so` is `469,852` bytes, leaving ~565 KB headroom).
+* **Minor Follow-Up (Non-Blocking):** Narrow-screen truncation on the device card (`Disco...` button and `Build: 3711...` chip in `camera_connection_screen.dart`).

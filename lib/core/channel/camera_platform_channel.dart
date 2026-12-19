@@ -47,4 +47,19 @@ class CameraPlatformChannel {
     final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('getM1Status');
     return result ?? {};
   }
+
+  Future<Map<dynamic, dynamic>> startM2Probe() async {
+    final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('startM2Probe');
+    return result ?? {};
+  }
+
+  Future<Map<dynamic, dynamic>> cancelM2Probe() async {
+    final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('cancelM2Probe');
+    return result ?? {};
+  }
+
+  Future<Map<dynamic, dynamic>> getM2Status() async {
+    final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('getM2Status');
+    return result ?? {};
+  }
 }

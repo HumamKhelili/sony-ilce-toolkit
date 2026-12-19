@@ -17,6 +17,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class UsbCameraPlugin(private val context: Context) :
     MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
@@ -33,14 +34,32 @@ class UsbCameraPlugin(private val context: Context) :
         null
     }
 
+    // Single-thread executor shared strictly by M1, StopSenser, and M2 I/O.
     private val m1Executor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val usbOpBusy = AtomicBoolean(false)
+
+    @Volatile
+    private var m2Initialized = false
 
     val m1Orchestrator: M1Orchestrator by lazy {
         M1Orchestrator(
             usbGateway = AndroidM1UsbGateway(usbDeviceManager, usbPermissionHandler, usbConnectionManager),
             authExecutor = AndroidM1AuthExecutor(SenserAuthManager(), usbConnectionManager),
             onStateChanged = { snapshot ->
+                if (snapshot.state == M1State.NORMAL_USB_MODE_READY && m2Initialized) {
+                    m2SessionManager.resetIfIdle()
+                }
                 sendEvent("m1StateChanged", snapshot.toEventMap())
+            }
+        )
+    }
+
+    val m2SessionManager: M2SessionManager by lazy {
+        m2Initialized = true
+        M2SessionManager(
+            gateway = AndroidM2Gateway(usbDeviceManager, usbPermissionHandler, usbConnectionManager),
+            onStateChanged = { snapshot ->
+                sendEvent("m2StateChanged", snapshot.toEventMap())
             }
         )
     }
@@ -143,6 +162,13 @@ class UsbCameraPlugin(private val context: Context) :
                 }
 
                 "closeUsbDevice" -> {
+                    if (m2Initialized) {
+                        if (m2SessionManager.isOperationRunning()) {
+                            m2SessionManager.cancelM2Probe()
+                        } else {
+                            m2SessionManager.resetIfIdle()
+                        }
+                    }
                     val activeDeviceId = usbConnectionManager.activeDevice?.deviceId
                     val closeResult = usbConnectionManager.closeDevice()
                     if (activeDeviceId != null) {
@@ -157,43 +183,25 @@ class UsbCameraPlugin(private val context: Context) :
                 }
 
                 "startM1Switch" -> {
-                    if (m1Orchestrator.isOperationRunning()) {
-                        result.error("M1_ALREADY_IN_PROGRESS", "An M1 operation is already in progress.", null)
-                        return
+                    if (!acquireUsbOperationSlot(result)) return
+                    submitUsbTask(
+                        result = result,
+                        acceptedState = { m1Orchestrator.getCurrentSnapshot().state.name },
+                        errorTag = "M1 switch execution error"
+                    ) {
+                        m1Orchestrator.startM1Switch()
                     }
-                    m1Executor.execute {
-                        try {
-                            m1Orchestrator.startM1Switch()
-                        } catch (e: Exception) {
-                            Log.e(TAG, "M1 switch execution error: ${e.message}", e)
-                        }
-                    }
-                    result.success(
-                        mapOf(
-                            "accepted" to true,
-                            "state" to m1Orchestrator.getCurrentSnapshot().state.name
-                        )
-                    )
                 }
 
                 "startReturnToNormalUsbMode" -> {
-                    if (m1Orchestrator.isOperationRunning()) {
-                        result.error("M1_ALREADY_IN_PROGRESS", "An M1 operation is already in progress.", null)
-                        return
+                    if (!acquireUsbOperationSlot(result)) return
+                    submitUsbTask(
+                        result = result,
+                        acceptedState = { m1Orchestrator.getCurrentSnapshot().state.name },
+                        errorTag = "Return to Normal USB Mode execution error"
+                    ) {
+                        m1Orchestrator.startReturnToNormalUsbMode()
                     }
-                    m1Executor.execute {
-                        try {
-                            m1Orchestrator.startReturnToNormalUsbMode()
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Return to Normal USB Mode execution error: ${e.message}", e)
-                        }
-                    }
-                    result.success(
-                        mapOf(
-                            "accepted" to true,
-                            "state" to m1Orchestrator.getCurrentSnapshot().state.name
-                        )
-                    )
                 }
 
                 "cancelM1Switch" -> {
@@ -205,6 +213,26 @@ class UsbCameraPlugin(private val context: Context) :
                     result.success(m1Orchestrator.getCurrentSnapshot().toEventMap())
                 }
 
+                "startM2Probe" -> {
+                    if (!acquireUsbOperationSlot(result)) return
+                    submitUsbTask(
+                        result = result,
+                        acceptedState = { m2SessionManager.getCurrentSnapshot().state.name },
+                        errorTag = "M2 read-only probe execution error"
+                    ) {
+                        m2SessionManager.runM2Probe()
+                    }
+                }
+
+                "cancelM2Probe" -> {
+                    val snapshot = m2SessionManager.cancelM2Probe()
+                    result.success(snapshot.toEventMap())
+                }
+
+                "getM2Status" -> {
+                    result.success(m2SessionManager.getCurrentSnapshot().toEventMap())
+                }
+
                 else -> {
                     result.notImplemented()
                 }
@@ -213,6 +241,50 @@ class UsbCameraPlugin(private val context: Context) :
             Log.e(TAG, "Unhandled exception during method call ${call.method}: ${e.message}", e)
             sendEvent("usbError", mapOf("code" to "INTERNAL_ERROR", "message" to (e.message ?: "Internal error")))
             result.error("INTERNAL_ERROR", e.message, null)
+        }
+    }
+
+    private fun acquireUsbOperationSlot(result: MethodChannel.Result): Boolean {
+        if (m1Orchestrator.isOperationRunning()) {
+            result.error("M1_ALREADY_IN_PROGRESS", "An M1 operation is already in progress.", null)
+            return false
+        }
+        if (m2Initialized && m2SessionManager.isOperationRunning()) {
+            result.error("M2_ALREADY_IN_PROGRESS", "An M2 read-only probe is already in progress.", null)
+            return false
+        }
+        if (!usbOpBusy.compareAndSet(false, true)) {
+            result.error("USB_OPERATION_IN_PROGRESS", "Another USB operation is already queued.", null)
+            return false
+        }
+        return true
+    }
+
+    private fun submitUsbTask(
+        result: MethodChannel.Result,
+        acceptedState: () -> String,
+        errorTag: String,
+        task: () -> Unit
+    ) {
+        try {
+            m1Executor.execute {
+                try {
+                    task()
+                } catch (e: Exception) {
+                    Log.e(TAG, "$errorTag: ${e.message}", e)
+                } finally {
+                    usbOpBusy.set(false)
+                }
+            }
+            result.success(
+                mapOf(
+                    "accepted" to true,
+                    "state" to acceptedState()
+                )
+            )
+        } catch (e: Exception) {
+            usbOpBusy.set(false)
+            result.error("EXECUTOR_UNAVAILABLE", e.message ?: "USB executor unavailable", null)
         }
     }
 
@@ -271,6 +343,13 @@ class UsbCameraPlugin(private val context: Context) :
                                 deviceId = usbDevice.deviceId
                             )
                             if (usbConnectionManager.activeDevice?.deviceId == usbDevice.deviceId) {
+                                if (m2Initialized) {
+                                    if (m2SessionManager.isOperationRunning()) {
+                                        m2SessionManager.cancelM2Probe()
+                                    } else {
+                                        m2SessionManager.resetIfIdle()
+                                    }
+                                }
                                 usbConnectionManager.closeDevice()
                                 sendEvent("usbConnectionClosed", mapOf("deviceId" to usbDevice.deviceId))
                             }
@@ -336,6 +415,9 @@ class UsbCameraPlugin(private val context: Context) :
 
     fun dispose() {
         m1Orchestrator.cancelM1Switch()
+        if (m2Initialized) {
+            m2SessionManager.cancelM2Probe()
+        }
         m1Executor.shutdownNow()
         usbPermissionHandler.dispose()
         usbConnectionManager.dispose()

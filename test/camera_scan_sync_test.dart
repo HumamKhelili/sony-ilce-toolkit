@@ -40,6 +40,15 @@ class FakeCameraPlatformChannel implements CameraPlatformChannel {
 
   @override
   Future<Map<dynamic, dynamic>> cancelM1Switch() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> startM2Probe() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> cancelM2Probe() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> getM2Status() async => {};
 }
 
 void main() {

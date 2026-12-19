@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sony_ilce_toolkit/core/channel/camera_event_channel.dart';
 import 'package:sony_ilce_toolkit/core/channel/camera_platform_channel.dart';
@@ -7,6 +8,7 @@ import 'package:sony_ilce_toolkit/core/logging/app_logger.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_connection_state.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_device.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_firmware.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/m2_session_status.dart';
 
 final cameraPlatformChannelProvider = Provider((ref) => CameraPlatformChannel());
 final cameraEventChannelProvider = Provider((ref) => CameraEventChannel());
@@ -298,6 +300,88 @@ class M1Notifier extends StateNotifier<M1SwitchStatus> {
   }
 }
 
+class M2Notifier extends StateNotifier<M2SessionStatus> {
+  final CameraPlatformChannel _platformChannel;
+  final CameraEventChannel _eventChannel;
+  StreamSubscription<dynamic>? _eventSub;
+
+  M2Notifier(this._platformChannel, this._eventChannel)
+      : super(const M2SessionStatus()) {
+    _listenEvents();
+    unawaited(refreshStatus());
+  }
+
+  void _listenEvents() {
+    _eventSub = _eventChannel.eventStream.listen(
+      (event) {
+        if (event is! Map) return;
+        if (event['event'] == 'm2StateChanged' && mounted) {
+          state = M2SessionStatus.fromMap(event);
+        }
+      },
+      onError: (err) {
+        AppLogger.w('M2 EventChannel stream error: $err');
+      },
+    );
+  }
+
+  Future<void> refreshStatus() async {
+    try {
+      final map = await _platformChannel.getM2Status();
+      if (mounted && map.isNotEmpty) {
+        state = M2SessionStatus.fromMap(map);
+      }
+    } catch (e) {
+      AppLogger.w('Failed to get M2 status: $e');
+    }
+  }
+
+  Future<void> startM2Probe() async {
+    try {
+      await _platformChannel.startM2Probe();
+    } on PlatformException catch (e, st) {
+      AppLogger.w('M2 probe rejected [${e.code}]: ${e.message}');
+      if (e.code == 'M2_ALREADY_IN_PROGRESS' || e.code == 'USB_OPERATION_IN_PROGRESS') {
+        return;
+      }
+      AppLogger.e('Failed to start M2 read-only probe', error: e, stackTrace: st);
+      if (mounted) {
+        state = M2SessionStatus(
+          state: 'FAILED',
+          message: e.message ?? e.toString(),
+          errorCode: e.code,
+        );
+      }
+    } catch (e, st) {
+      AppLogger.e('Failed to start M2 read-only probe', error: e, stackTrace: st);
+      if (mounted) {
+        state = M2SessionStatus(
+          state: 'FAILED',
+          message: e.toString(),
+          errorCode: 'M2_START_ERROR',
+        );
+      }
+    }
+  }
+
+  Future<void> cancelM2Probe() async {
+    try {
+      final map = await _platformChannel.cancelM2Probe();
+      if (mounted && map.isNotEmpty) {
+        state = M2SessionStatus.fromMap(map);
+      }
+    } catch (e) {
+      AppLogger.w('Failed to cancel M2 probe: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _eventSub?.cancel();
+    super.dispose();
+  }
+}
+
 final cameraProvider = StateNotifierProvider<CameraNotifier, CameraConnectionState>((ref) {
   final platformChannel = ref.watch(cameraPlatformChannelProvider);
   return CameraNotifier(platformChannel);
@@ -308,4 +392,10 @@ final m1StatusProvider = StateNotifierProvider<M1Notifier, M1SwitchStatus>((ref)
   final eventChannel = ref.watch(cameraEventChannelProvider);
   final cameraNotifier = ref.watch(cameraProvider.notifier);
   return M1Notifier(platformChannel, eventChannel, cameraNotifier);
+});
+
+final m2StatusProvider = StateNotifierProvider<M2Notifier, M2SessionStatus>((ref) {
+  final platformChannel = ref.watch(cameraPlatformChannelProvider);
+  final eventChannel = ref.watch(cameraEventChannelProvider);
+  return M2Notifier(platformChannel, eventChannel);
 });
