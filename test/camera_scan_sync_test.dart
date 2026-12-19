@@ -1,0 +1,108 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:sony_ilce_toolkit/core/channel/camera_platform_channel.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/camera_connection_state.dart';
+import 'package:sony_ilce_toolkit/features/camera/presentation/camera_connection_screen.dart';
+import 'package:sony_ilce_toolkit/features/camera/presentation/camera_provider.dart';
+
+class FakeCameraPlatformChannel implements CameraPlatformChannel {
+  final List<Map<String, dynamic>> mockDevices;
+
+  FakeCameraPlatformChannel(this.mockDevices);
+
+  @override
+  Future<List<Map<dynamic, dynamic>>> listUsbDevices() async {
+    return mockDevices;
+  }
+
+  @override
+  Future<Map<dynamic, dynamic>> closeUsbDevice() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> getConnectionStatus() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> getM1Status() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> getPlatformInfo() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> openUsbDevice(int deviceId) async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> startM1Switch() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> startReturnToNormalUsbMode() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> cancelM1Switch() async => {};
+}
+
+void main() {
+  test('listDevices notifies state listeners immediately on scan completion', () async {
+    final fakeChannel = FakeCameraPlatformChannel([
+      {
+        'deviceId': 1004,
+        'deviceName': 'Sony ILCE-7RM3',
+        'vendorId': 0x054C,
+        'productId': 0x0BFF,
+      }
+    ]);
+
+    final notifier = CameraNotifier(fakeChannel);
+    int notificationCount = 0;
+
+    notifier.addListener((state) {
+      notificationCount++;
+    });
+
+    final initialCount = notificationCount;
+
+    expect(notifier.detectedDevices, isEmpty);
+    expect(notifier.state, isA<Disconnected>());
+
+    await notifier.listDevices();
+
+    expect(notificationCount - initialCount, equals(1));
+    expect(notifier.detectedDevices.length, equals(1));
+    expect(notifier.detectedDevices.first.deviceName, equals('Sony ILCE-7RM3'));
+    expect(notifier.state, isA<Disconnected>());
+  });
+
+  testWidgets('CameraConnectionScreen updates device list on initial scan without route navigation',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final fakeChannel = FakeCameraPlatformChannel([
+      {
+        'deviceId': 1004,
+        'deviceName': 'Sony ILCE-7RM3',
+        'vendorId': 0x054C,
+        'productId': 0x0BFF,
+      }
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cameraPlatformChannelProvider.overrideWithValue(fakeChannel),
+        ],
+        child: const MaterialApp(
+          home: CameraConnectionScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sony ILCE-7RM3'), findsOneWidget);
+    expect(find.text('Detected USB Devices (1)'), findsOneWidget);
+    expect(find.text('No USB Devices Detected'), findsNothing);
+  });
+}

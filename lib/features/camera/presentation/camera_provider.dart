@@ -104,6 +104,25 @@ class CameraNotifier extends StateNotifier<CameraConnectionState> {
       }).toList();
 
       AppLogger.i('Found ${_detectedDevices.length} USB devices.');
+      final current = state;
+      if (current is Disconnected) {
+        // ignore: prefer_const_constructors
+        state = Disconnected();
+      } else if (current is Connected) {
+        state = Connected(
+          deviceId: current.deviceId,
+          deviceName: current.deviceName,
+          vendorId: current.vendorId,
+          productId: current.productId,
+          fileDescriptor: current.fileDescriptor,
+        );
+      } else if (current is Connecting) {
+        state = Connecting(current.deviceId);
+      } else if (current is PermissionPending) {
+        state = PermissionPending(current.deviceId);
+      } else if (current is ConnectionErrorState) {
+        state = ConnectionErrorState(current.code, current.message);
+      }
     } catch (e, st) {
       AppLogger.e('Failed to list USB devices', error: e, stackTrace: st);
       state = ConnectionErrorState('LIST_ERROR', e.toString());
