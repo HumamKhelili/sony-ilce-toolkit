@@ -1,0 +1,18 @@
+# SonyILCE Toolkit Documentation Tasks
+
+- [x] Create implementation plan (`implementation_plan.artifact.md`)
+- [x] Create task tracking artifact (`task.artifact.md`)
+- [x] Create core architecture documentation (`docs/ARCHITECTURE.md`)
+- [x] Create Android USB Host API documentation (`docs/ANDROID_USB.md`)
+- [x] Create camera integration documentation (`docs/CAMERA_INTEGRATION.md`)
+- [x] Create extension modules taxonomy documentation (`docs/EXTENSION_MODULES.md`)
+- [x] Create injection engine safety documentation (`docs/INJECTION_ENGINE.md`)
+- [x] Create security posture documentation (`docs/SECURITY.md`)
+- [x] Create development guide (`docs/DEVELOPMENT.md`)
+- [x] Create testing strategy documentation (`docs/TESTING.md`)
+- [x] Create dependency documentation (`docs/DEPENDENCIES.md`)
+- [x] Create machine-readable dependency manifest (`docs/dependencies.yaml`)
+- [x] Create root README (`README.md`)
+- [x] Create changelog (`CHANGELOG.md`)
+- [x] Create walkthrough artifact (`walkthrough.artifact.md`)
+- [x] Run build and test validation (`./gradlew testDebugUnitTest`)

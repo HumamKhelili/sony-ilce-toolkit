@@ -1,0 +1,292 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sony_ilce_toolkit/core/channel/camera_event_channel.dart';
+import 'package:sony_ilce_toolkit/core/channel/camera_platform_channel.dart';
+import 'package:sony_ilce_toolkit/core/logging/app_logger.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/camera_connection_state.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/camera_device.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/camera_firmware.dart';
+
+final cameraPlatformChannelProvider = Provider((ref) => CameraPlatformChannel());
+final cameraEventChannelProvider = Provider((ref) => CameraEventChannel());
+
+class M1SwitchStatus {
+  final String state;
+  final String message;
+  final String? errorCode;
+  final int? deviceId;
+  final String? deviceName;
+  final int? vendorId;
+  final int? productId;
+  final int? fileDescriptor;
+
+  const M1SwitchStatus({
+    this.state = 'IDLE',
+    this.message = 'Idle',
+    this.errorCode,
+    this.deviceId,
+    this.deviceName,
+    this.vendorId,
+    this.productId,
+    this.fileDescriptor,
+  });
+
+  bool get isRunning => const {
+        'VALIDATING_CAMERA',
+        'M1_AUTHENTICATING',
+        'WAITING_FOR_MSC_DETACH',
+        'WAITING_FOR_SERVICE_MODE',
+        'SERVICE_MODE_PERMISSION_PENDING',
+        'CONNECTING_SERVICE_MODE',
+        'STOPPING_SERVICE_MODE',
+        'WAITING_FOR_SERVICE_MODE_DETACH',
+        'WAITING_FOR_MSC_RETURN',
+        'MSC_PERMISSION_PENDING',
+        'CONNECTING_MSC',
+      }.contains(state);
+
+  bool get isServiceModeReady => state == 'SERVICE_MODE_READY';
+  bool get isNormalUsbModeReady => state == 'NORMAL_USB_MODE_READY';
+  bool get isFailed => state == 'FAILED';
+  bool get isCancelled => state == 'CANCELLED';
+
+  factory M1SwitchStatus.fromMap(Map<dynamic, dynamic> map) {
+    return M1SwitchStatus(
+      state: map['state'] as String? ?? 'IDLE',
+      message: map['message'] as String? ?? '',
+      errorCode: map['errorCode'] as String?,
+      deviceId: (map['deviceId'] as num?)?.toInt(),
+      deviceName: map['deviceName'] as String?,
+      vendorId: (map['vendorId'] as num?)?.toInt(),
+      productId: (map['productId'] as num?)?.toInt(),
+      fileDescriptor: (map['fileDescriptor'] as num?)?.toInt(),
+    );
+  }
+}
+
+class CameraNotifier extends StateNotifier<CameraConnectionState> {
+  final CameraPlatformChannel _platformChannel;
+  List<CameraDevice> _detectedDevices = [];
+
+  CameraNotifier(this._platformChannel) : super(const Disconnected());
+
+  List<CameraDevice> get detectedDevices => _detectedDevices;
+
+  Future<void> listDevices() async {
+    try {
+      AppLogger.i('Enumerating USB devices...');
+      final rawDevices = await _platformChannel.listUsbDevices();
+      _detectedDevices = rawDevices.map((map) {
+        final deviceId = map['deviceId'] as int? ?? 0;
+        final name = map['deviceName'] as String? ?? 'Unknown USB Device';
+        final vendorId = map['vendorId'] as int? ?? 0;
+        final productId = map['productId'] as int? ?? 0;
+        final isSony = vendorId == 0x054C; // Sony vendor ID
+
+        return CameraDevice(
+          deviceId: deviceId,
+          deviceName: name,
+          vendorId: vendorId,
+          vendorIdHex: '0x${vendorId.toRadixString(16).padLeft(4, '0').toUpperCase()}',
+          productId: productId,
+          productIdHex: '0x${productId.toRadixString(16).padLeft(4, '0').toUpperCase()}',
+          manufacturerName: isSony ? 'Sony Corporation' : 'Generic',
+          productName: name,
+          isSonyCamera: isSony,
+          hasPermission: true,
+          firmware: const CameraFirmware(
+            version: 'Unknown',
+            compatibilityStatus: CompatibilityStatus.unknown,
+            isVerified: false,
+          ),
+        );
+      }).toList();
+
+      AppLogger.i('Found ${_detectedDevices.length} USB devices.');
+    } catch (e, st) {
+      AppLogger.e('Failed to list USB devices', error: e, stackTrace: st);
+      state = ConnectionErrorState('LIST_ERROR', e.toString());
+    }
+  }
+
+  Future<void> openDevice(int deviceId) async {
+    state = Connecting(deviceId);
+    try {
+      AppLogger.i('Opening USB device ID: $deviceId');
+      final result = await _platformChannel.openUsbDevice(deviceId);
+      final success = result['success'] as bool? ?? false;
+      if (success) {
+        final deviceName = result['deviceName'] as String? ?? 'Sony Alpha Camera';
+        final vendorId = result['vendorId'] as int? ?? 0x054C;
+        final productId = result['productId'] as int? ?? 0x05DC;
+        final fd = result['fileDescriptor'] as int?;
+
+        state = Connected(
+          deviceId: deviceId,
+          deviceName: deviceName,
+          vendorId: vendorId,
+          productId: productId,
+          fileDescriptor: fd,
+        );
+        AppLogger.i('Successfully connected to $deviceName (Firmware remains UNKNOWN until verified handshake).');
+      } else {
+        final errorMsg = result['error'] as String? ?? 'Failed to open USB device';
+        state = ConnectionErrorState('OPEN_FAILED', errorMsg);
+      }
+    } catch (e, st) {
+      AppLogger.e('Exception opening USB device', error: e, stackTrace: st);
+      state = ConnectionErrorState('EXCEPTION', e.toString());
+    }
+  }
+
+  Future<void> closeDevice() async {
+    try {
+      AppLogger.i('Closing USB device connection...');
+      await _platformChannel.closeUsbDevice();
+      state = const Disconnected();
+      AppLogger.i('Device connection closed.');
+    } catch (e, st) {
+      AppLogger.e('Error closing USB device', error: e, stackTrace: st);
+      state = const Disconnected();
+    }
+  }
+
+  Future<void> checkStatus() async {
+    try {
+      final status = await _platformChannel.getConnectionStatus();
+      final isConnected = status['isConnected'] as bool? ?? false;
+      if (!isConnected && state is Connected) {
+        state = const Disconnected();
+      }
+    } catch (e) {
+      AppLogger.w('Failed to get connection status: $e');
+    }
+  }
+
+  void applyServiceModeConnected({
+    required int deviceId,
+    required String deviceName,
+    required int vendorId,
+    required int productId,
+    int? fileDescriptor,
+  }) {
+    state = Connected(
+      deviceId: deviceId,
+      deviceName: deviceName,
+      vendorId: vendorId,
+      productId: productId,
+      fileDescriptor: fileDescriptor,
+    );
+  }
+
+  void applyDisconnected() {
+    state = const Disconnected();
+  }
+}
+
+class M1Notifier extends StateNotifier<M1SwitchStatus> {
+  final CameraPlatformChannel _platformChannel;
+  final CameraEventChannel _eventChannel;
+  final CameraNotifier _cameraNotifier;
+  StreamSubscription<dynamic>? _eventSub;
+
+  M1Notifier(this._platformChannel, this._eventChannel, this._cameraNotifier)
+      : super(const M1SwitchStatus()) {
+    _listenEvents();
+  }
+
+  void _listenEvents() {
+    _eventSub = _eventChannel.eventStream.listen(
+      (event) {
+        if (event is! Map) return;
+        final eventName = event['event'] as String?;
+        if (eventName == 'm1StateChanged') {
+          final next = M1SwitchStatus.fromMap(event);
+          state = next;
+          if (next.isServiceModeReady && next.deviceId != null) {
+            _cameraNotifier.applyServiceModeConnected(
+              deviceId: next.deviceId!,
+              deviceName: next.deviceName ?? 'Sony Service Mode (0x0336)',
+              vendorId: next.vendorId ?? 0x054C,
+              productId: next.productId ?? 0x0336,
+              fileDescriptor: next.fileDescriptor,
+            );
+            _cameraNotifier.listDevices();
+          } else if (next.isNormalUsbModeReady && next.deviceId != null) {
+            _cameraNotifier.applyServiceModeConnected(
+              deviceId: next.deviceId!,
+              deviceName: next.deviceName ?? 'Sony Mass Storage (0x0BFF)',
+              vendorId: next.vendorId ?? 0x054C,
+              productId: next.productId ?? 0x0BFF,
+              fileDescriptor: next.fileDescriptor,
+            );
+            _cameraNotifier.listDevices();
+          }
+        } else if (eventName == 'usbConnectionClosed') {
+          if (!state.isRunning) {
+            _cameraNotifier.applyDisconnected();
+          }
+        }
+      },
+      onError: (err) {
+        AppLogger.w('USB EventChannel stream error: $err');
+      },
+    );
+  }
+
+  Future<void> startM1Switch() async {
+    try {
+      await _platformChannel.startM1Switch();
+    } catch (e, st) {
+      AppLogger.e('Failed to start M1 Service Mode switch', error: e, stackTrace: st);
+      state = M1SwitchStatus(
+        state: 'FAILED',
+        message: e.toString(),
+        errorCode: 'M1_START_ERROR',
+      );
+    }
+  }
+
+  Future<void> startReturnToNormalUsbMode() async {
+    try {
+      await _platformChannel.startReturnToNormalUsbMode();
+    } catch (e, st) {
+      AppLogger.e('Failed to start Return to Normal USB Mode', error: e, stackTrace: st);
+      state = M1SwitchStatus(
+        state: 'FAILED',
+        message: e.toString(),
+        errorCode: 'M1_STOP_ERROR',
+      );
+    }
+  }
+
+  Future<void> cancelM1Switch() async {
+    try {
+      final map = await _platformChannel.cancelM1Switch();
+      if (map.isNotEmpty) {
+        state = M1SwitchStatus.fromMap(map);
+      }
+    } catch (e) {
+      AppLogger.w('Failed to cancel M1 switch: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _eventSub?.cancel();
+    super.dispose();
+  }
+}
+
+final cameraProvider = StateNotifierProvider<CameraNotifier, CameraConnectionState>((ref) {
+  final platformChannel = ref.watch(cameraPlatformChannelProvider);
+  return CameraNotifier(platformChannel);
+});
+
+final m1StatusProvider = StateNotifierProvider<M1Notifier, M1SwitchStatus>((ref) {
+  final platformChannel = ref.watch(cameraPlatformChannelProvider);
+  final eventChannel = ref.watch(cameraEventChannelProvider);
+  final cameraNotifier = ref.watch(cameraProvider.notifier);
+  return M1Notifier(platformChannel, eventChannel, cameraNotifier);
+});
