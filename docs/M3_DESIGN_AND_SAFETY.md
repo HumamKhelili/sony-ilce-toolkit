@@ -1,4 +1,4 @@
-# Milestone 3 (M3) — Pure-RAM Injection Design & Safety Contract
+# Milestone 3 (M3) — Pure-RAM Injection Design & Safety Contract 
 
 > **Status:** DESIGN ONLY — **NOT implemented and NOT physically validated.**
 > **Target:** Sony `ILCE-7RM3` (A7R III) **firmware `3.10` only**.
