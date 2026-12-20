@@ -40,8 +40,8 @@ Before `M3Orchestrator` may execute step 1 of the pipeline:
    - `mount -o remount,size=16M /tmp_bt` (or `mount -t tmpfs -o size=16M none /tmp_bt` only if `/tmp_bt` is unmounted **and** `[ -d /tmp_bt ]` succeeds).
    The UI must explain both mutations, note that loaded `.so` code cannot be unloaded without a **power-cycle**, and require explicit user confirmation (never run silently on connect/startup).
 4. **Local payload hash lock:** Verify `assets/payloads/demo_native_tab7_ram_en.so` before touching USB:
-   - Size: `469,852` bytes (`4,096 <= size <= 4,194,304`).
-   - SHA-256: `2394D4574F3ED5312F97A8CF172FA59BEE29E037800E6F761E2064D042DF6448` (upstream commit `4bbe66beaac543e783c87aacf88e059051230183`).
+   - Size: `469,500` bytes (`4,096 <= size <= 4,194,304`).
+   - SHA-256: `5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A` (upstream commit `14108e6af05f4d2362d2b538cb6fdc114e3b24c3`).
    - ELF header: `\x7fELF`, class `1` (ELF32), data `1` (little-endian), `e_type = 3` (`ET_DYN`), `e_machine = 40` (`EM_ARM`).
 
 ### Why `/tmp_bt` Must Be Expanded
@@ -50,8 +50,8 @@ Physical M2 validation measured the camera's default `/tmp_bt` mount as:
 none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0
 ```
 Applying `deploy_ram.py`'s headroom formula:
-- `need_bytes = 469,852 + 4,096 = 473,948`
-- `need_kb = (473,948 // 1024) + 1,024 = 462 + 1,024 = 1,486 KB`
+- `need_bytes = 469,500 + 4,096 = 473,596`
+- `need_kb = (473,596 // 1024) + 1,024 = 462 + 1,024 = 1,486 KB`
 
 `1,486 KB > 1,024 KB`, and loading a second slot without rebooting requires another ~459 KB of `tmpfs`. Remounting to `16M` keeps everything RAM-backed while avoiding out-of-space failures.
 
@@ -190,7 +190,7 @@ Upstream `a7r3-ram-extension-menu` (`deploy_ram.py`, `tools/ram_loader/*`, `mobi
    - One complete `SenserFileTransfer` `writeFile` wire frame (including 4-byte-multiple filename padding).
 2. **Deterministic Android JVM unit tests** (zero `Thread.sleep`, zero live hardware):
    - Path regex & `..` rejection, size bounds, ELF32 LE `ET_DYN`/`EM_ARM` validation, SHA-256 mismatch rejection.
-   - `tmpbtNeedKb` math (`469,852` -> `1,486 KB`), non-`tmpfs` abort, unmounted-without-dir abort.
+   - `tmpbtNeedKb` math (`469,500` -> `1,486 KB`), non-`tmpfs` abort, unmounted-without-dir abort.
    - Slot selection (`addon_ram.so`, `addon_ram_2.so`, ..., slot-31 exhaustion).
    - `parseSyscallResult` (`SVC_RC_0`, bad alignment, `>= 0xBF000000`, `-errno >= 0xFFFFF001`, malformed stdout).
    - Byte-for-byte golden comparison for `SenserFileTransfer` and all 4 helper ELFs + `dlopen` stub.

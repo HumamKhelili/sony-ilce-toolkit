@@ -21,9 +21,9 @@
 
 ## 3. Bundled Payload Status
 - **File:** `assets/payloads/demo_native_tab7_ram_en.so`
-- **Size:** 469,852 bytes
-- **SHA-256:** `2394D4574F3ED5312F97A8CF172FA59BEE29E037800E6F761E2064D042DF6448`
-- **Upstream Commit:** `4bbe66beaac543e783c87aacf88e059051230183`
+- **Size:** 469,500 bytes
+- **SHA-256:** `5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A`
+- **Upstream Commit:** `14108e6af05f4d2362d2b538cb6fdc114e3b24c3`
 - **Status:** Integrity-checked locally via `ExtensionPayloadManager`. **NOT uploaded, staged, or loaded on hardware.**
 
 ---
@@ -91,7 +91,7 @@
   * **Model / Build:** `ILCE-7RM3 (/version.txt build map)` / `37113_08.2019110603` (`compatible`, `Firmware: Verified`). Non-fatal warning: `ProductInfo(1,1): Senser ProductInfo error 128` (fallback succeeded).
   * **Process & Libs:** `im.elf` `PID 158 (default 158) [im.elf]`, `libc=0x042b8000`, `libdl=0x040e7000`, required libs `found=6` (0 missing).
   * **Endpoints:** `config=1, interface=0, alt=0, ep0In=0x81 (512), ep0Out=0x02 (512), ep1In=0x83 (512), ep1Out=0x04 (512)`.
-  * **`/tmp_bt` (M3 constraint):** `mounted=yes, tmpfs=yes, dir=yes` — `none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0` (~1,024 KB total; `demo_native_tab7_ram_en.so` is `469,852` bytes, leaving ~565 KB headroom).
+  * **`/tmp_bt` (M3 constraint):** `mounted=yes, tmpfs=yes, dir=yes` — `none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0` (~1,024 KB total; `demo_native_tab7_ram_en.so` is `469,500` bytes, leaving ~565.5 KiB headroom; was `469,852` bytes at M2 validation).
 * **Minor Follow-Up (Non-Blocking):** Narrow-screen truncation on the device card (`Disco...` button and `Build: 3711...` chip in `camera_connection_screen.dart`).
 
 ## M3 Design Status (Pending Implementation)

@@ -25,7 +25,7 @@ void main() {
     // Read the actual file copied into assets
     final realFileBytes = await ExtensionPayloadManager.loadAndVerifyPayload();
     expect(realFileBytes.length, ExtensionPayloadManager.expectedSizeBytes);
-    expect(realFileBytes.length, 469852);
+    expect(realFileBytes.length, 469500);
   });
 
   test('ExtensionPayloadManager rejects payload with incorrect size', () async {

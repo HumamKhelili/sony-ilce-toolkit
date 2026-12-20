@@ -9,7 +9,7 @@ class ExtensionModulesNotifier extends StateNotifier<List<ExtensionModule>> {
     const ExtensionModule(
       id: 'native_ext_menu',
       name: 'Native Extension Menu (English A7R III)',
-      description: 'English-localized A7R III RAM extension binary (demo_native_tab7_ram_en.so, upstream 4bbe66b). Unlocks advanced service and debugging menus within the Sony firmware interface.',
+      description: 'English-localized A7R III RAM extension binary (demo_native_tab7_ram_en.so, upstream 14108e6). Unlocks advanced service and debugging menus within the Sony firmware interface.',
       status: ExtensionStatus.detectedInCamera,
       version: '1.2.0-en',
       author: 'SonyILCE Toolkit Core (English Build)',

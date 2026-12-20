@@ -167,8 +167,8 @@ class _ExtensionModulesScreenState extends ConsumerState<ExtensionModulesScreen>
             if (module.id == 'native_ext_menu') ...[
               const SizedBox(height: 8),
               const Text('Payload File: demo_native_tab7_ram_en.so'),
-              const Text('Expected Size: 469,852 bytes'),
-              const Text('SHA-256: 2394D4574F3ED5312F97A8CF172FA59BEE29E037800E6F761E2064D042DF6448', style: TextStyle(fontSize: 10, color: Colors.grey)),
+              const Text('Expected Size: 469,500 bytes'),
+              const Text('SHA-256: 5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A', style: TextStyle(fontSize: 10, color: Colors.grey)),
             ],
             const SizedBox(height: 16),
             const Text(
