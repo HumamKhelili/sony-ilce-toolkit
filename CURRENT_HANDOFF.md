@@ -94,14 +94,47 @@
   * **`/tmp_bt` (M3 constraint):** `mounted=yes, tmpfs=yes, dir=yes` — `none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0` (~1,024 KB total; `demo_native_tab7_ram_en.so` is `469,500` bytes, leaving ~565.5 KiB headroom; was `469,852` bytes at M2 validation).
 * **Minor Follow-Up (Non-Blocking):** Narrow-screen truncation on the device card (`Disco...` button and `Build: 3711...` chip in `camera_connection_screen.dart`).
 
-## M3 Design Status (Pending Implementation)
-- **Design & Safety Spec:** `docs/M3_DESIGN_AND_SAFETY.md` (status: design only, zero M3 production code written, `NotImplementedInjectionService` unchanged).
+## M3 Design Status (Superseded by PR 1-PR 3 Status Below)
+- **Design & Safety Spec:** `docs/M3_DESIGN_AND_SAFETY.md` (PR 1-PR 3 offline JVM implemented at `f5f2414`; USB transport wiring, UI modal, and physical camera validation pending; `NotImplementedInjectionService` unchanged).
 - **Upstream blockers resolved:** `tools/ram_loader/__init__.py`, `tools/vendor/pmca/platform/backend/senser.py`, and `tools/vendor/pmca/usb/sony.py` verified (`ep=0` `FileControl` `0xFF01`, shared `sequence` counter, `DEFAULT_ENTRY = 0x10100`, 256 B `ELF32` header).
 - **Explicitly excluded from M3 v1:** Kernel modules (`a7r3_fl4.ko`, `a7r3_lut_probe.ko`, etc.) and optional dual-HUD payload (`gen_dual_hud_payload.py`).
 - **M3 gates (resolved 2026-12-21):** Golden vectors captured locally (see below) and GPL-3.0 / MIT licensing resolved (`LICENSE` + `THIRD_PARTY_NOTICES.md`).
 
 ## M3 Golden Vectors & Patch Map (Offline Verified)
 - Upstream HEAD: `Kevin2651486613/a7r3-ram-extension-menu @ 14108e6af05f4d2362d2b538cb6fdc114e3b24c3` (Python 3.14.2 + desktop `keystone`).
-- 15/15 golden vectors captured locally at `%TEMP%\m3_golden_vectors.json` (32,652 B; kept **outside** repo until the fixture PR; licensing resolved 2026-12-21).
+- 15/15 golden vectors captured locally (32,652 B) and now committed at `android/app/src/test/resources/m3_golden_vectors.json` (licensing resolved 2026-12-21).
 - Verified `wrap_arm_elf` (`<HHIIIIIHHHHHH` @ offset 16, `DEFAULT_ENTRY = 0x10100`), Senser `FileControl` (`0xFF01`) `4 - (len % 4)` NUL padding & shared `sequence`, `show_hex`/`mem_writer` PID bounds (`10..32767` constant length), ARMv7 `movw` `imm4` byte `+2` encoding, unconditional `.ltorg` slots for all `remote_svc_*` args, and exact offsets across all 7 templates (no dynamic resizing; `nr` kept fixed per template).
 - **Licensing gate (resolved 2026-12-21):** Repository licensed under **GPL-3.0** (`LICENSE`), with verbatim `Sony-PMCA-RE` MIT notice and `a7r3-ram-extension-menu` / fork (`https://github.com/HumamKhelili/a7r3-ram-extension-menu/`) source provenance in `THIRD_PARTY_NOTICES.md`. Unblocked to commit `Arm32ElfBuilder.kt` and golden-vector fixtures.
+
+## M3 Implementation Status (PR 1–PR 3 — Offline JVM Verified)
+
+* **Updated:** 2026-12-21
+* **Branch / HEAD:** `feat/m3-pr3-orchestrator` @ `f5f2414` (`feat(m3): add M3Orchestrator state machine and fix Senser payload framing`) — local commit, not yet pushed to `origin`.
+* **Prior M3 Base:** `f9ad484` (`feat/m3-pr1-validation`, `feat/m3-pr2-elf-builder` — `Arm32ElfBuilder.kt`, `SenserFileTransfer.kt`, `M3GoldenVectorsTest.kt`).
+* **Physical Status:** **NOT physically validated on camera.** Zero USB transport wiring (`AndroidM3Transport`), zero UI confirmation modal, and `NotImplementedInjectionService` remains the default Dart safety stub.
+
+### Files Committed in PR 3 (`f5f2414`, 5 files, `+1,329 / -16`; `.idea/vcs.xml` left untracked)
+* `android/app/src/main/kotlin/com/example/myapplication/camera/Arm32ElfBuilder.kt` (`+45`)
+* `android/app/src/main/kotlin/com/example/myapplication/camera/M3Validation.kt` (`+121 / -16`)
+* `android/app/src/main/kotlin/com/example/myapplication/camera/M3Orchestrator.kt` (`+665`, new)
+* `android/app/src/test/kotlin/com/example/myapplication/M3GoldenVectorsTest.kt` (`+75`)
+* `android/app/src/test/kotlin/com/example/myapplication/M3OrchestratorTest.kt` (`+439`, new)
+
+### Key Technical Decisions & Fixes Recorded
+* **Senser framing boundary fixed:** `SenserServiceModeProtocol.sendSenserPacket(pFunc, data)` already prepends the 12-byte `SenserPacketHeader`. `M3Orchestrator` now sends headerless `frame.payload` (not `frame.toWireBytes()`), enforces `frame.payload.size <= M3Validation.MAX_SENSER_FRAME_BYTES`, requires `M3Transport.sendSenserPacket` to return `responseCode: Int`, and verifies `response == 1` + sequence via `SenserFileTransfer.verifyWriteResponseHeader(...)`.
+* **`remote_svc` offsets & guards verified offline:** Decoded `m3_golden_vectors.json` confirms `mmap2` (`1345` B, `nr=192`, `svc @ 0x4E4`), `cacheflush` (`1309` B, `nr=0xf0002`, `svc @ 0x4CC`), and `munmap` (`1297` B, `nr=91`, `svc @ 0x4C4`). Added exact round-trip, mutation, 61-byte trailer preservation, and arg-count guard checks to `M3GoldenVectorsTest.kt`.
+* **Flutter Gradle JUnit XML path:** Test reports are emitted to `build\app\test-results\testDebugUnitTest` (not `android\app\build\test-results\testDebugUnitTest`).
+
+### Verification Matrix (Strict Tier Separation)
+* **Android JVM Unit Tests (JDK 17, M3 classes only on `f5f2414`):** `31/31` passed (`BUILD SUCCESSFUL in 20s`, 0 failures, 0 errors, 0 skipped):
+  * `com.example.myapplication.M3GoldenVectorsTest`: `5/5` (`0.21s`)
+  * `com.example.myapplication.M3OrchestratorTest`: `14/14` (`0.377s`)
+  * `com.example.myapplication.M3ValidationTest`: `12/12` (`0.092s`)
+* **Not yet re-run on `f5f2414`:** M1/M2 JVM classes (`M1OrchestratorTest`, `SenserAuthTest`, `M2SessionManagerTest`, `SenserServiceModeProtocolTest`), `flutter test`, `flutter analyze`, APK build, `RMX5555` device check.
+* **Physical Camera (`ILCE-7RM3` fw `3.10`):** Not tested for M3.
+
+### Next Step (PR 4 — `AndroidM3Transport` & Plugin Wiring)
+* Add `fun currentSequence(): Int = sequence` to `SenserServiceModeProtocol.kt` and preserve sequence continuity from M2 to M3 within the same `UsbDeviceConnection` (resetting on detach or new connection handle), since `M2SessionManager.runM2Probe()` currently drops its local `protocol` instance at exit.
+* Package runtime ARM32 template assets (currently only in `android/app/src/test/resources/m3_golden_vectors.json`) for `AndroidM3ElfTemplateProvider`.
+* Implement `AndroidM3Transport` reusing `AndroidSenserModeTransport` (keeping `connection.close()` out of `release()` so `StopSenser` stays usable) on the existing single-thread USB executor with mutual exclusion alongside M1/M2.
+* Keep `NotImplementedInjectionService` unchanged and require an explicit confirmation modal for `/tmp_bt` remount (`16M`) + wake lock prior to any physical M3 run.
