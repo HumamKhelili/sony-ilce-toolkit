@@ -4,7 +4,7 @@
 > **Target:** Sony `ILCE-7RM3` (A7R III) **firmware `3.10` only**.
 > **Baseline:** `main` @ `35409ec` (M2 physically validated read-only on `ILCE-7RM3` fw `3.10`, realme C85 Pro `RMX5555` / Android 15, APK SHA-256 `034EB48109D72AECBABD31CE6584BB4F53A041735833ED9AF7E92E547DD3B21D`).
 > **M1 Anchor:** `80ff40c93e025ff1cfa79036949ae5a15a9509ab` (`7r3tk.apk`, 17,297,549 bytes, SHA-256 `748C6EE327CAB7154B32217E356929D2F6F70F5CD0C483B79417C6EC55B91E1D`).
-> **Upstream Reference:** `Kevin2651486613/a7r3-ram-extension-menu` (GPL-3.0; vendored `tools/vendor/pmca/` is MIT).
+> **Upstream Reference:** `Kevin2651486613/a7r3-ram-extension-menu` (fork: `HumamKhelili/a7r3-ram-extension-menu`; GPL-3.0, vendored `tools/vendor/pmca/` is MIT — see `LICENSE` and `THIRD_PARTY_NOTICES.md`).
 
 ---
 
@@ -175,7 +175,7 @@ Both `build_remote_svc_elf` and `build_remote_dlopen_elf` intentionally call `ki
 - **UI/Dart:** Keep `NotImplementedInjectionService` unchanged until physical M3 validation passes. Persist diagnostic logs only in app-private storage (`filesDir` / `cacheDir`).
 
 ### Licensing Hygiene
-Upstream `a7r3-ram-extension-menu` (`deploy_ram.py`, `tools/ram_loader/*`, `mobile/*`) is **GPL-3.0**; vendored `tools/vendor/pmca/` carries **MIT**. Before distributing any APK built with logic ported from these files, record attribution and decide license compatibility in the repository's `LICENSE` / `THIRD_PARTY_NOTICES.md`.
+**Resolved (2026-12-21):** `sony-ilce-toolkit` is licensed under **GPL-3.0** (top-level [`LICENSE`](../LICENSE)), aligning with upstream `Kevin2651486613/a7r3-ram-extension-menu` and its maintained fork (`https://github.com/HumamKhelili/a7r3-ram-extension-menu/`). Verbatim MIT attribution for `ma1co/Sony-PMCA-RE` (`tools/vendor/pmca/LICENSE-MIT.txt`, `Copyright (c) 2015 ma1co`) and corresponding-source details for the bundled `demo_native_tab7_ram_en.so` (`14108e6af05f4d2362d2b538cb6fdc114e3b24c3`) are recorded in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). M3 ports of `deploy_ram.py`, `tools/ram_loader/*`, and derived golden vectors are covered under GPL-3.0.
 
 ---
 

@@ -68,7 +68,7 @@
 ---
 
 ## 7. Immediate Next Step
-- Port M2 wire specification from upstream `a7r3-ram-extension-menu` (`mobile/termux/` + `tools/ram_loader/terminal_shell.py` + `tools/vendor/pmca/`), and review licensing requirements (`tools/vendor/pmca/LICENSE-MIT.txt` vs repository GPL-3.0).
+- Port M2 wire specification from upstream `a7r3-ram-extension-menu` (`mobile/termux/` + `tools/ram_loader/terminal_shell.py` + `tools/vendor/pmca/`), and review licensing requirements (resolved 2026-12-21: repository GPL-3.0 in `LICENSE`, MIT notice in `THIRD_PARTY_NOTICES.md`).
 
 ---
 
@@ -98,4 +98,10 @@
 - **Design & Safety Spec:** `docs/M3_DESIGN_AND_SAFETY.md` (status: design only, zero M3 production code written, `NotImplementedInjectionService` unchanged).
 - **Upstream blockers resolved:** `tools/ram_loader/__init__.py`, `tools/vendor/pmca/platform/backend/senser.py`, and `tools/vendor/pmca/usb/sony.py` verified (`ep=0` `FileControl` `0xFF01`, shared `sequence` counter, `DEFAULT_ENTRY = 0x10100`, 256 B `ELF32` header).
 - **Explicitly excluded from M3 v1:** Kernel modules (`a7r3_fl4.ko`, `a7r3_lut_probe.ko`, etc.) and optional dual-HUD payload (`gen_dual_hud_payload.py`).
-- **Next gate before `Arm32ElfBuilder.kt`:** Capture Python/Keystone golden hex vectors locally (plus confirm clipped `struct.pack_into` literal at offset 16 in `tools/ram_loader/__init__.py`), and decide GPL-3.0 / MIT notice handling if distributing APKs.
+- **M3 gates (resolved 2026-12-21):** Golden vectors captured locally (see below) and GPL-3.0 / MIT licensing resolved (`LICENSE` + `THIRD_PARTY_NOTICES.md`).
+
+## M3 Golden Vectors & Patch Map (Offline Verified)
+- Upstream HEAD: `Kevin2651486613/a7r3-ram-extension-menu @ 14108e6af05f4d2362d2b538cb6fdc114e3b24c3` (Python 3.14.2 + desktop `keystone`).
+- 15/15 golden vectors captured locally at `%TEMP%\m3_golden_vectors.json` (32,652 B; kept **outside** repo until the fixture PR; licensing resolved 2026-12-21).
+- Verified `wrap_arm_elf` (`<HHIIIIIHHHHHH` @ offset 16, `DEFAULT_ENTRY = 0x10100`), Senser `FileControl` (`0xFF01`) `4 - (len % 4)` NUL padding & shared `sequence`, `show_hex`/`mem_writer` PID bounds (`10..32767` constant length), ARMv7 `movw` `imm4` byte `+2` encoding, unconditional `.ltorg` slots for all `remote_svc_*` args, and exact offsets across all 7 templates (no dynamic resizing; `nr` kept fixed per template).
+- **Licensing gate (resolved 2026-12-21):** Repository licensed under **GPL-3.0** (`LICENSE`), with verbatim `Sony-PMCA-RE` MIT notice and `a7r3-ram-extension-menu` / fork (`https://github.com/HumamKhelili/a7r3-ram-extension-menu/`) source provenance in `THIRD_PARTY_NOTICES.md`. Unblocked to commit `Arm32ElfBuilder.kt` and golden-vector fixtures.
