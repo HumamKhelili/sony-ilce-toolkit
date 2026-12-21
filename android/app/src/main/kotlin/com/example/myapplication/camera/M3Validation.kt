@@ -54,6 +54,7 @@ object M3Validation {
     const val MIN_SO_BYTES = 4096
     const val MAX_SO_BYTES = 4 * 1024 * 1024
     const val MAX_TMPBT_UPLOAD_BYTES = 8 * 1024 * 1024
+    const val MAX_SENSER_FRAME_BYTES = 0x100000
 
     const val EXPECTED_PAYLOAD_SIZE_BYTES = 469500
     const val EXPECTED_PAYLOAD_SHA256 =
@@ -68,7 +69,11 @@ object M3Validation {
     const val LIBDL_DLOPEN_OFF = 0x00000BC9L
     const val LIBDL_DLERROR_OFF = 0x00000E05L
 
+    const val MIN_MMAP_ALLOC_SIZE_BYTES = 0x1000L
+    const val MAX_MMAP_ALLOC_SIZE_BYTES = 0x100000L
+    const val DEFAULT_MMAP_ALLOC_SIZE_BYTES = 0x10000L
     const val MMAP_ALLOC_UPPER_BOUND = 0xBF000000L
+    const val USER_SPACE_MAX_ADDR = 0xBFFFFFFFL
     const val ERRNO_THRESHOLD = 0xFFFFF001L
 
     val REQUIRED_IM_LIBS: List<String> = listOf(
@@ -86,8 +91,10 @@ object M3Validation {
     private val SVC_RC_REGEX = Regex("(?:^|\\s)SVC_RC_(\\d+)\\s*$")
     private val SVC_SCALAR_REGEX = Regex("(?:^|\\s)([a-f0-9]{8})\\s+SVC_RC_0\\s*$")
     private val DL_RC_ZERO_REGEX = Regex("(?:^|\\s)DL_RC_0\\s*$")
+    private val DL_RC_ANY_REGEX = Regex("(?:^|\\s)DL_RC_(\\d+)\\s*$")
     private val CHMOD_RC_ZERO_REGEX = Regex("(?:^|\\s)RC_0\\s*$")
     private val MEM_WRITER_RC_ZERO_REGEX = Regex("(?:^|\\s)WR_0\\s*$")
+    private val SHA256_HEX_REGEX = Regex("^[0-9a-fA-F]{64}$")
     private val WHITESPACE_REGEX = Regex("\\s+")
     private val DIGITS_REGEX = Regex("^\\d+$")
     private val LINE_SPLIT_REGEX = Regex("\\r?\\n")
@@ -101,10 +108,10 @@ object M3Validation {
                 "Rejected unsafe remote path '$remotePath' (only /tmp_bt/<filename> allowed)",
             )
         }
-        if (remotePath.contains("..")) {
+        if (remotePath.contains("..") || remotePath == "/tmp_bt/.") {
             throw M3ValidationException(
                 "INVALID_TMPBT_PATH",
-                "Rejected remote path containing '..': '$remotePath'",
+                "Rejected remote path containing '.'/'..': '$remotePath'",
             )
         }
     }
@@ -163,11 +170,18 @@ object M3Validation {
             )
         }
         if (expectedSha256Hex != null) {
+            val expectedTrimmed = expectedSha256Hex.trim()
+            if (!SHA256_HEX_REGEX.matches(expectedTrimmed)) {
+                throw M3ValidationException(
+                    "INVALID_EXPECTED_SHA256",
+                    "Expected SHA-256 must be 64 hex characters, got length ${expectedTrimmed.length}",
+                )
+            }
             val actual = sha256HexUpper(data)
-            if (!actual.equals(expectedSha256Hex.trim(), ignoreCase = true)) {
+            if (!actual.equals(expectedTrimmed, ignoreCase = true)) {
                 throw M3ValidationException(
                     "PAYLOAD_SHA256_MISMATCH",
-                    "Payload SHA-256 mismatch: expected=${expectedSha256Hex.trim().uppercase(Locale.ROOT)}, actual=$actual",
+                    "Payload SHA-256 mismatch: expected=${expectedTrimmed.uppercase(Locale.ROOT)}, actual=$actual",
                 )
             }
         }
@@ -206,6 +220,7 @@ object M3Validation {
         var availKb: Int? = null
         for (line in lines.drop(1)) {
             val cols = line.trim().split(WHITESPACE_REGEX)
+            if (cols.size >= 6 && cols.last() != "/tmp_bt") continue
             if (cols.size >= 4 && DIGITS_REGEX.matches(cols[3])) {
                 availKb = cols[3].toIntOrNull()
                 break
@@ -235,7 +250,10 @@ object M3Validation {
             if (parts.size >= 6 && parts.last().endsWith(suffix) && parts[1] == "r-xp") {
                 val dash = parts[0].indexOf('-')
                 if (dash > 0) {
-                    return parts[0].substring(0, dash).toLongOrNull(16)
+                    val base = parts[0].substring(0, dash).toLongOrNull(16)
+                    if (base != null && base > 0L) {
+                        return base
+                    }
                 }
             }
         }
@@ -245,11 +263,7 @@ object M3Validation {
     fun findMissingImLibs(mapsText: String): List<String> =
         REQUIRED_IM_LIBS.filter { parseMapRxBase(mapsText, it) == null }
 
-    fun verifyImPid(
-        pidofOutput: String,
-        commOutput: String,
-        exeReadlinkOutput: String,
-    ): VerifiedPid {
+    fun extractSinglePidCandidate(pidofOutput: String): Int {
         val tokens = pidofOutput.trim()
             .split(WHITESPACE_REGEX)
             .filter { it.isNotEmpty() && DIGITS_REGEX.matches(it) }
@@ -264,6 +278,15 @@ object M3Validation {
         if (pid <= 0) {
             throw M3ValidationException("INVALID_IM_PID", "Illegal PID: $pid")
         }
+        return pid
+    }
+
+    fun verifyImPid(
+        pidofOutput: String,
+        commOutput: String,
+        exeReadlinkOutput: String,
+    ): VerifiedPid {
+        val pid = extractSinglePidCandidate(pidofOutput)
         val comm = commOutput.trim()
         if (comm != "im.elf") {
             throw M3ValidationException(
@@ -301,10 +324,19 @@ object M3Validation {
         )
     }
 
+    fun parseSvcExitCode(text: String): Int? =
+        SVC_RC_REGEX.find(text)?.groupValues?.get(1)?.toIntOrNull()
+
+    fun parseDlopenExitCode(text: String): Int? =
+        DL_RC_ANY_REGEX.find(text)?.groupValues?.get(1)?.toIntOrNull()
+
+    fun hasCleanSvcExitMarker(text: String): Boolean = parseSvcExitCode(text) != null
+
+    fun hasCleanDlopenExitMarker(text: String): Boolean = parseDlopenExitCode(text) != null
+
     fun parseSyscallResult(text: String): Long {
-        val rcMatch = SVC_RC_REGEX.find(text)
+        val rc = parseSvcExitCode(text)
         val scalarMatch = SVC_SCALAR_REGEX.find(text)
-        val rc = rcMatch?.groupValues?.get(1)?.toIntOrNull()
         if (rc == null || rc != 0 || scalarMatch == null) {
             throw M3ValidationException("REMOTE_SYSCALL_FAILED", "Remote syscall failed: '$text'")
         }
@@ -316,6 +348,24 @@ object M3Validation {
         return value
     }
 
+    fun validateMmapAllocRequest(sizeBytes: Long, stackOffset: Long) {
+        if (sizeBytes < MIN_MMAP_ALLOC_SIZE_BYTES ||
+            sizeBytes > MAX_MMAP_ALLOC_SIZE_BYTES ||
+            (sizeBytes and 0xFFFL) != 0L
+        ) {
+            throw M3ValidationException(
+                "INVALID_MMAP_ALLOC_SIZE",
+                "mmap alloc size must be page-aligned in [$MIN_MMAP_ALLOC_SIZE_BYTES, $MAX_MMAP_ALLOC_SIZE_BYTES], got $sizeBytes",
+            )
+        }
+        if (stackOffset < 0x400L || stackOffset >= sizeBytes || (stackOffset and 0x7L) != 0L) {
+            throw M3ValidationException(
+                "INVALID_STUB_STACK_OFFSET",
+                "stub stack offset must be 8-byte aligned in [0x400, $sizeBytes), got 0x${stackOffset.toString(16)}",
+            )
+        }
+    }
+
     fun validateMmap2AllocBase(addr: Long): Long {
         if (addr == 0L || (addr and 0xFFFL) != 0L || addr >= MMAP_ALLOC_UPPER_BOUND) {
             throw M3ValidationException(
@@ -324,6 +374,26 @@ object M3Validation {
             )
         }
         return addr
+    }
+
+    fun validateMmap2AllocRange(addr: Long, sizeBytes: Long): Long {
+        validateMmap2AllocBase(addr)
+        if (sizeBytes <= 0L || addr + sizeBytes > MMAP_ALLOC_UPPER_BOUND) {
+            throw M3ValidationException(
+                "INVALID_MMAP2_RANGE",
+                "Remote mmap2 range [0x${addr.toString(16)}, +0x${sizeBytes.toString(16)}) exceeds 0x${MMAP_ALLOC_UPPER_BOUND.toString(16)}",
+            )
+        }
+        return addr
+    }
+
+    fun validateUserAddr(addr: Long, label: String) {
+        if (addr < 0x10000L || addr > USER_SPACE_MAX_ADDR) {
+            throw M3ValidationException(
+                "INVALID_USER_ADDR",
+                "$label out of valid ARM32 user-space range: 0x${addr.toString(16)}",
+            )
+        }
     }
 
     fun parseDlopenResult(dlopenStdout: String, resBytes: ByteArray): DlopenResult {
@@ -350,6 +420,17 @@ object M3Validation {
         return DlopenResult(handle = handle, dlerrorPtr = dlerrorPtr)
     }
 
+    fun extractCStringAscii(bytes: ByteArray, maxLen: Int = 128): String {
+        val limit = minOf(bytes.size, maxLen.coerceAtLeast(0))
+        val sb = StringBuilder(limit)
+        for (i in 0 until limit) {
+            val b = bytes[i].toInt() and 0xFF
+            if (b == 0) break
+            sb.append(if (b in 0x20..0x7E) b.toChar() else '.')
+        }
+        return sb.toString()
+    }
+
     fun parseMd5SumMatches(output: String, wantMd5LowerHex: String, remotePath: String): Boolean {
         val normalizedMd5 = wantMd5LowerHex.trim().lowercase(Locale.ROOT)
         val re = Regex("^" + Regex.escape(normalizedMd5) + "\\s+" + Regex.escape(remotePath) + "$")
@@ -366,15 +447,23 @@ object M3Validation {
     fun md5HexLower(data: ByteArray): String =
         digestHex(MessageDigest.getInstance("MD5").digest(data), upper = false)
 
-    fun readUint16Le(bytes: ByteArray, offset: Int): Int =
-        (bytes[offset].toInt() and 0xFF) or
+    fun readUint16Le(bytes: ByteArray, offset: Int): Int {
+        require(offset >= 0 && offset + 2 <= bytes.size) {
+            "readUint16Le out of bounds: offset=$offset size=${bytes.size}"
+        }
+        return (bytes[offset].toInt() and 0xFF) or
             ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+    }
 
-    fun readUint32Le(bytes: ByteArray, offset: Int): Long =
-        (bytes[offset].toLong() and 0xFFL) or
+    fun readUint32Le(bytes: ByteArray, offset: Int): Long {
+        require(offset >= 0 && offset + 4 <= bytes.size) {
+            "readUint32Le out of bounds: offset=$offset size=${bytes.size}"
+        }
+        return (bytes[offset].toLong() and 0xFFL) or
             ((bytes[offset + 1].toLong() and 0xFFL) shl 8) or
             ((bytes[offset + 2].toLong() and 0xFFL) shl 16) or
             ((bytes[offset + 3].toLong() and 0xFFL) shl 24)
+    }
 
     private fun digestHex(bytes: ByteArray, upper: Boolean): String {
         val hex = if (upper) "0123456789ABCDEF" else "0123456789abcdef"

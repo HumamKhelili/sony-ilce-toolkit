@@ -218,4 +218,79 @@ class M3GoldenVectorsTest {
         assertEquals(3, frame2.nextSequence)
         assertArrayEquals(mod2Expected, frame2.toWireBytes())
     }
+
+    @Test
+    fun cacheflushAndMunmapPatchersRoundTripAndMutateSafely() {
+        val vectors = loadVectors()
+
+        // 1. remote_svc_cacheflush_pid158 exact round-trip + mutation + 61-byte tail preservation
+        val cf158 = hexToBytes(vectors.getValue("remote_svc_cacheflush_pid158").hex)
+        val cfRoundTrip = Arm32ElfBuilder.patchRemoteSvcCacheflushFromTemplate(
+            template = cf158,
+            pid = 158,
+            svcAddr = 0x042DCF78L,
+            args = longArrayOf(0x15B00000L, 0x15B01000L, 0L),
+        )
+        assertArrayEquals(cf158, cfRoundTrip)
+
+        val cfMut = Arm32ElfBuilder.patchRemoteSvcCacheflushFromTemplate(
+            template = cf158,
+            pid = 1234,
+            svcAddr = 0x05024F78L,
+            args = longArrayOf(0x16000000L, 0x16001000L, 0L),
+        )
+        assertEquals(0x05024F78L, M3Validation.readUint32Le(cfMut, Arm32ElfBuilder.REMOTE_SVC_CACHEFLUSH_SVC_OFFSET))
+        assertEquals(0x16000000L, M3Validation.readUint32Le(cfMut, Arm32ElfBuilder.REMOTE_SVC_CACHEFLUSH_ARG0_OFFSET))
+        assertEquals(0x16001000L, M3Validation.readUint32Le(cfMut, Arm32ElfBuilder.REMOTE_SVC_CACHEFLUSH_ARG0_OFFSET + 4))
+        assertEquals(0L, M3Validation.readUint32Le(cfMut, Arm32ElfBuilder.REMOTE_SVC_CACHEFLUSH_ARG0_OFFSET + 8))
+        for (off in Arm32ElfBuilder.REMOTE_SVC_CACHEFLUSH_MOVW_OFFSETS) {
+            val oldW = M3Validation.readUint32Le(cf158, off)
+            val newW = M3Validation.readUint32Le(cfMut, off)
+            org.junit.Assert.assertNotEquals("cacheflush MOVW @ 0x${off.toString(16)}", oldW, newW)
+            assertEquals(Arm32ElfBuilder.patchArmMovwImm(oldW, 1234), newW)
+        }
+        val cfTailStart = Arm32ElfBuilder.REMOTE_SVC_CACHEFLUSH_ARG0_OFFSET + 12
+        assertArrayEquals(cf158.copyOfRange(cfTailStart, cf158.size), cfMut.copyOfRange(cfTailStart, cfMut.size))
+
+        // 2. remote_svc_munmap_pid158 exact round-trip + mutation + 61-byte tail preservation
+        val mu158 = hexToBytes(vectors.getValue("remote_svc_munmap_pid158").hex)
+        val muRoundTrip = Arm32ElfBuilder.patchRemoteSvcMunmapFromTemplate(
+            template = mu158,
+            pid = 158,
+            svcAddr = 0x042DCF78L,
+            args = longArrayOf(0x15B00000L, 0x00010000L),
+        )
+        assertArrayEquals(mu158, muRoundTrip)
+
+        val muMut = Arm32ElfBuilder.patchRemoteSvcMunmapFromTemplate(
+            template = mu158,
+            pid = 1234,
+            svcAddr = 0x05024F78L,
+            args = longArrayOf(0x16000000L, 0x00020000L),
+        )
+        assertEquals(0x05024F78L, M3Validation.readUint32Le(muMut, Arm32ElfBuilder.REMOTE_SVC_MUNMAP_SVC_OFFSET))
+        assertEquals(0x16000000L, M3Validation.readUint32Le(muMut, Arm32ElfBuilder.REMOTE_SVC_MUNMAP_ARG0_OFFSET))
+        assertEquals(0x00020000L, M3Validation.readUint32Le(muMut, Arm32ElfBuilder.REMOTE_SVC_MUNMAP_ARG0_OFFSET + 4))
+        for (off in Arm32ElfBuilder.REMOTE_SVC_MUNMAP_MOVW_OFFSETS) {
+            val oldW = M3Validation.readUint32Le(mu158, off)
+            val newW = M3Validation.readUint32Le(muMut, off)
+            org.junit.Assert.assertNotEquals("munmap MOVW @ 0x${off.toString(16)}", oldW, newW)
+            assertEquals(Arm32ElfBuilder.patchArmMovwImm(oldW, 1234), newW)
+        }
+        val muTailStart = Arm32ElfBuilder.REMOTE_SVC_MUNMAP_ARG0_OFFSET + 8
+        assertArrayEquals(mu158.copyOfRange(muTailStart, mu158.size), muMut.copyOfRange(muTailStart, muMut.size))
+
+        // 3. Arg-count guard checks (prevent overwriting the 61-byte trailer)
+        var cfRejected = false
+        try {
+            Arm32ElfBuilder.patchRemoteSvcCacheflushFromTemplate(cf158, 158, args = longArrayOf(1L, 2L, 3L, 4L))
+        } catch (_: IllegalArgumentException) { cfRejected = true }
+        org.junit.Assert.assertTrue("Expected cacheflush to reject 4 args", cfRejected)
+
+        var muRejected = false
+        try {
+            Arm32ElfBuilder.patchRemoteSvcMunmapFromTemplate(mu158, 158, args = longArrayOf(1L, 2L, 3L))
+        } catch (_: IllegalArgumentException) { muRejected = true }
+        org.junit.Assert.assertTrue("Expected munmap to reject 3 args", muRejected)
+    }
 }

@@ -142,12 +142,57 @@ object Arm32ElfBuilder {
         args: LongArray? = null,
     ): ByteArray {
         require(template.size == REMOTE_SVC_MMAP2_SIZE) { "Unexpected mmap2 template size: ${template.size}" }
+        require(pid in 2 until 32768) { "PID out of remote_svc range: $pid" }
+        if (svcAddr != null) validateRemoteSvcGuards(pid, svcAddr)
+        if (args != null) require(args.size <= 6) { "mmap2 accepts at most 6 args, got ${args.size}" }
         val out = template.copyOf()
         patchMovwOffsets(out, REMOTE_SVC_MMAP2_MOVW_OFFSETS, pid)
         if (svcAddr != null) writeU32Le(out, REMOTE_SVC_MMAP2_SVC_OFFSET, svcAddr)
         if (args != null) {
             for (i in args.indices) {
                 writeU32Le(out, REMOTE_SVC_MMAP2_ARG0_OFFSET + (i * 4), args[i])
+            }
+        }
+        return out
+    }
+
+    fun patchRemoteSvcCacheflushFromTemplate(
+        template: ByteArray,
+        pid: Int,
+        svcAddr: Long? = null,
+        args: LongArray? = null,
+    ): ByteArray {
+        require(template.size == REMOTE_SVC_CACHEFLUSH_SIZE) { "Unexpected cacheflush template size: ${template.size}" }
+        require(pid in 2 until 32768) { "PID out of remote_svc range: $pid" }
+        if (svcAddr != null) validateRemoteSvcGuards(pid, svcAddr)
+        if (args != null) require(args.size <= 3) { "cacheflush accepts at most 3 args, got ${args.size}" }
+        val out = template.copyOf()
+        patchMovwOffsets(out, REMOTE_SVC_CACHEFLUSH_MOVW_OFFSETS, pid)
+        if (svcAddr != null) writeU32Le(out, REMOTE_SVC_CACHEFLUSH_SVC_OFFSET, svcAddr)
+        if (args != null) {
+            for (i in args.indices) {
+                writeU32Le(out, REMOTE_SVC_CACHEFLUSH_ARG0_OFFSET + (i * 4), args[i])
+            }
+        }
+        return out
+    }
+
+    fun patchRemoteSvcMunmapFromTemplate(
+        template: ByteArray,
+        pid: Int,
+        svcAddr: Long? = null,
+        args: LongArray? = null,
+    ): ByteArray {
+        require(template.size == REMOTE_SVC_MUNMAP_SIZE) { "Unexpected munmap template size: ${template.size}" }
+        require(pid in 2 until 32768) { "PID out of remote_svc range: $pid" }
+        if (svcAddr != null) validateRemoteSvcGuards(pid, svcAddr)
+        if (args != null) require(args.size <= 2) { "munmap accepts at most 2 args, got ${args.size}" }
+        val out = template.copyOf()
+        patchMovwOffsets(out, REMOTE_SVC_MUNMAP_MOVW_OFFSETS, pid)
+        if (svcAddr != null) writeU32Le(out, REMOTE_SVC_MUNMAP_SVC_OFFSET, svcAddr)
+        if (args != null) {
+            for (i in args.indices) {
+                writeU32Le(out, REMOTE_SVC_MUNMAP_ARG0_OFFSET + (i * 4), args[i])
             }
         }
         return out
