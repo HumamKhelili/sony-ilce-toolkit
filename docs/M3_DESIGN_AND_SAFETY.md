@@ -1,6 +1,6 @@
 # Milestone 3 (M3) — Pure-RAM Injection Design & Safety Contract 
 
-> **Status:** PARTIALLY IMPLEMENTED (PR 1-PR 3 offline JVM verified at `f5f2414`; `AndroidM3Transport`, UI confirmation modal, and physical camera run pending) — **NOT physically validated.**
+> **Status:** PARTIALLY IMPLEMENTED (PR 1-PR 4 offline JVM verified at `81ecfd0`; MethodChannel exposure, UI confirmation modal, and physical camera run pending) — **NOT physically validated.**
 > **Target:** Sony `ILCE-7RM3` (A7R III) **firmware `3.10` only**.
 > **Baseline:** `main` @ `35409ec` (M2 physically validated read-only on `ILCE-7RM3` fw `3.10`, realme C85 Pro `RMX5555` / Android 15, APK SHA-256 `034EB48109D72AECBABD31CE6584BB4F53A041735833ED9AF7E92E547DD3B21D`).
 > **M1 Anchor:** `80ff40c93e025ff1cfa79036949ae5a15a9509ab` (`7r3tk.apk`, 17,297,549 bytes, SHA-256 `748C6EE327CAB7154B32217E356929D2F6F70F5CD0C483B79417C6EC55B91E1D`).
