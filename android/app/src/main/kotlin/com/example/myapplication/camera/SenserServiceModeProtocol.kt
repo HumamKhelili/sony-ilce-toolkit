@@ -380,6 +380,11 @@ class SenserServiceModeProtocol(
 
     private var sequence: Int = 1
 
+    fun currentSequence(): Int = sequence
+
+    fun setSequence(nextSequence: Int) {
+        sequence = nextSequence and 0xFFFF
+    }
     private fun checkActive() {
         if (isCancelled()) {
             throw CancellationException("M2 operation cancelled")

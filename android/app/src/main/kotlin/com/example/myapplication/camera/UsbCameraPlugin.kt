@@ -38,6 +38,8 @@ class UsbCameraPlugin(private val context: Context) :
     private val m1Executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val usbOpBusy = AtomicBoolean(false)
 
+    val senserSequenceStore = SenserSequenceStore()
+
     @Volatile
     private var m2Initialized = false
 
@@ -46,8 +48,11 @@ class UsbCameraPlugin(private val context: Context) :
             usbGateway = AndroidM1UsbGateway(usbDeviceManager, usbPermissionHandler, usbConnectionManager),
             authExecutor = AndroidM1AuthExecutor(SenserAuthManager(), usbConnectionManager),
             onStateChanged = { snapshot ->
-                if (snapshot.state == M1State.NORMAL_USB_MODE_READY && m2Initialized) {
-                    m2SessionManager.resetIfIdle()
+                if (snapshot.state == M1State.NORMAL_USB_MODE_READY) {
+                    senserSequenceStore.reset()
+                    if (m2Initialized) {
+                        m2SessionManager.resetIfIdle()
+                    }
                 }
                 sendEvent("m1StateChanged", snapshot.toEventMap())
             }
@@ -58,6 +63,7 @@ class UsbCameraPlugin(private val context: Context) :
         m2Initialized = true
         M2SessionManager(
             gateway = AndroidM2Gateway(usbDeviceManager, usbPermissionHandler, usbConnectionManager),
+            sequenceStore = senserSequenceStore,
             onStateChanged = { snapshot ->
                 sendEvent("m2StateChanged", snapshot.toEventMap())
             }
@@ -169,6 +175,7 @@ class UsbCameraPlugin(private val context: Context) :
                             m2SessionManager.resetIfIdle()
                         }
                     }
+                    senserSequenceStore.reset()
                     val activeDeviceId = usbConnectionManager.activeDevice?.deviceId
                     val closeResult = usbConnectionManager.closeDevice()
                     if (activeDeviceId != null) {
@@ -350,6 +357,7 @@ class UsbCameraPlugin(private val context: Context) :
                                         m2SessionManager.resetIfIdle()
                                     }
                                 }
+                                senserSequenceStore.reset()
                                 usbConnectionManager.closeDevice()
                                 sendEvent("usbConnectionClosed", mapOf("deviceId" to usbDevice.deviceId))
                             }
@@ -419,6 +427,7 @@ class UsbCameraPlugin(private val context: Context) :
             m2SessionManager.cancelM2Probe()
         }
         m1Executor.shutdownNow()
+        senserSequenceStore.reset()
         usbPermissionHandler.dispose()
         usbConnectionManager.dispose()
         usbStateReceiver?.let {

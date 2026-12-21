@@ -113,6 +113,7 @@ class M2SessionManager(
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val tokenHexGenerator: () -> String = { SenserServiceModeProtocol.defaultTokenHex() },
     private val closeTerminalOnExit: Boolean = false,
+    private val sequenceStore: SenserSequenceStore? = null,
     private val onStateChanged: (M2SessionSnapshot) -> Unit = {}
 ) {
     companion object {
@@ -166,6 +167,7 @@ class M2SessionManager(
 
         var transport: SenserModeTransport? = null
         var protocol: SenserServiceModeProtocol? = null
+        var activeConnHandle: Any? = null
         var activeDevice: M1UsbDeviceInfo? = null
         var terminalOpenedByUs = false
         var terminalAlreadyOpen = false
@@ -216,13 +218,19 @@ class M2SessionManager(
 
             partialReport = M2RuntimeReport(endpoints = transport.endpoints)
 
-            protocol = SenserServiceModeProtocol(
+            val seqHandle = gateway.getActiveConnectionHandle()
+            activeConnHandle = seqHandle
+            val proto = SenserServiceModeProtocol(
                 transport = transport,
                 sleeper = sleeper,
                 clockMs = clockMs,
                 tokenHexGenerator = tokenHexGenerator,
                 isCancelled = { isCancelled() }
             )
+            if (sequenceStore != null && seqHandle != null) {
+                proto.setSequence(sequenceStore.get(seqHandle))
+            }
+            protocol = proto
 
             // 1. Probe-first idempotency (mirrors mobile/termux/m2_deploy.py).
             emitState(
@@ -597,6 +605,10 @@ class M2SessionManager(
                 } catch (_: Exception) {
                     // Best-effort only; never block Interface 0 release or StopSenser.
                 }
+            }
+            val savedProto = protocol
+            if (sequenceStore != null && savedProto != null && activeConnHandle != null) {
+                sequenceStore.save(activeConnHandle, savedProto.currentSequence())
             }
             try {
                 transport?.release()
