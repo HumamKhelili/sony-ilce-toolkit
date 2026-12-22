@@ -74,6 +74,19 @@ class _FakePlatformChannel implements CameraPlatformChannel {
 
   @override
   Future<Map<dynamic, dynamic>> getM2Status() async => initialM2Status;
+
+  @override
+  Future<Map<dynamic, dynamic>> startM3Deploy({
+    required bool userConfirmedMutations,
+    bool openAfterDeploy = false,
+  }) async =>
+      {'accepted': false};
+
+  @override
+  Future<Map<dynamic, dynamic>> cancelM3Deploy() async => {'cancelAccepted': false};
+
+  @override
+  Future<Map<dynamic, dynamic>> getM3Status() async => {};
 }
 
 class _FakeEventChannel implements CameraEventChannel {

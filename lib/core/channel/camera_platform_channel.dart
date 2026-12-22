@@ -62,4 +62,28 @@ class CameraPlatformChannel {
     final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('getM2Status');
     return result ?? {};
   }
+
+  Future<Map<dynamic, dynamic>> startM3Deploy({
+    required bool userConfirmedMutations,
+    bool openAfterDeploy = false,
+  }) async {
+    final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'startM3Deploy',
+      {
+        'userConfirmedMutations': userConfirmedMutations,
+        'openAfterDeploy': openAfterDeploy,
+      },
+    );
+    return result ?? {};
+  }
+
+  Future<Map<dynamic, dynamic>> cancelM3Deploy() async {
+    final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('cancelM3Deploy');
+    return result ?? {};
+  }
+
+  Future<Map<dynamic, dynamic>> getM3Status() async {
+    final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('getM3Status');
+    return result ?? {};
+  }
 }

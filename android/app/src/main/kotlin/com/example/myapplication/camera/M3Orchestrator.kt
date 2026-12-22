@@ -70,6 +70,8 @@ class M3Orchestrator(
     private val exclusiveRunner: M3ExclusiveRunner = object : M3ExclusiveRunner {
         override fun <T> run(action: () -> T): T = action()
     },
+    private val onStateChanged: (M3State) -> Unit = {},
+    private val beforeStage: (M3State) -> Unit = {},
 ) {
     private sealed class CleanupOutcome {
         object Ok : CleanupOutcome()
@@ -90,13 +92,21 @@ class M3Orchestrator(
     val poisonReason: String?
         get() = poisonReasonRef.get()
 
+    private fun transition(next: M3State, checkBefore: Boolean = false) {
+        if (checkBefore) {
+            beforeStage(next)
+        }
+        stateRef.set(next)
+        onStateChanged(next)
+    }
+
     fun deploy(
         transport: M3Transport,
         payloadProvider: () -> ByteArray,
         config: M3DeployConfig = M3DeployConfig(),
     ): M3DeployResult = exclusiveRunner.run {
         if (poisonedRef.get()) {
-            stateRef.set(M3State.POISONED_REBOOT_REQUIRED)
+            transition(M3State.POISONED_REBOOT_REQUIRED)
             return@run M3DeployResult.Failure(
                 state = M3State.POISONED_REBOOT_REQUIRED,
                 code = "POISONED_REBOOT_REQUIRED",
@@ -108,7 +118,7 @@ class M3Orchestrator(
         }
 
         if (!config.userConfirmedMutations) {
-            stateRef.set(M3State.AWAITING_CONFIRMATION)
+            transition(M3State.AWAITING_CONFIRMATION)
             return@run M3DeployResult.Failure(
                 state = M3State.AWAITING_CONFIRMATION,
                 code = "CONFIRMATION_REQUIRED",
@@ -134,7 +144,7 @@ class M3Orchestrator(
         }
 
         try {
-            stateRef.set(M3State.VALIDATING_LOCAL_SO)
+            transition(M3State.VALIDATING_LOCAL_SO, checkBefore = true)
             M3Validation.validateMmapAllocRequest(config.mmapAllocSizeBytes, config.stubStackOffset)
             M3Validation.validateTmpbtPath(config.remoteSoPath)
             val soBytes = payloadProvider()
@@ -150,7 +160,7 @@ class M3Orchestrator(
                 )
             }
 
-            stateRef.set(M3State.PREPARING_TMPBT)
+            transition(M3State.PREPARING_TMPBT, checkBefore = true)
             try {
                 transport.shellCommand(
                     "echo -n 'keepalive' > /sys/power/wake_lock 2>/dev/null || true",
@@ -183,7 +193,7 @@ class M3Orchestrator(
             val dfOut = transport.shellCommand("/bin/busybox df -k /tmp_bt", config.helperTimeoutMs)
             M3Validation.verifyTmpbtReady(mountsAfter, dfOut, soBytes.size)
 
-            stateRef.set(M3State.VERIFYING_TARGET_PROCESS)
+            transition(M3State.VERIFYING_TARGET_PROCESS, checkBefore = true)
             val pidofOut = transport.shellCommand("/bin/busybox pidof im.elf", config.helperTimeoutMs)
             val candidatePid = M3Validation.extractSinglePidCandidate(pidofOut)
             val commOut = transport.shellCommand("cat /proc/$candidatePid/comm", config.helperTimeoutMs)
@@ -223,7 +233,7 @@ class M3Orchestrator(
             val slotPath = M3Validation.selectAddonSlot(maps)
             M3Validation.validateTmpbtPath(slotPath)
 
-            stateRef.set(M3State.UPLOADING_HELPERS)
+            transition(M3State.UPLOADING_HELPERS, checkBefore = true)
             val readerPath = "/tmp_bt/sdk_show_hex"
             val writerPath = "/tmp_bt/sdk_mem_writer"
             val showHexElf = Arm32ElfBuilder.patchShowHexFromTemplate(
@@ -237,7 +247,7 @@ class M3Orchestrator(
             uploadViaSenser(transport, readerPath, showHexElf, executable = true, config = config)
             uploadViaSenser(transport, writerPath, memWriterElf, executable = true, config = config)
 
-            stateRef.set(M3State.UPLOADING_PAYLOAD)
+            transition(M3State.UPLOADING_PAYLOAD, checkBefore = true)
             val openMarkerCmd = if (config.openAfterDeploy) {
                 ": > /tmp_bt/addon_open"
             } else {
@@ -249,7 +259,7 @@ class M3Orchestrator(
             )
             uploadViaSenser(transport, slotPath, soBytes, executable = true, config = config)
 
-            stateRef.set(M3State.ALLOCATING_STUB_PAGE)
+            transition(M3State.ALLOCATING_STUB_PAGE, checkBefore = true)
             val mmapElf = Arm32ElfBuilder.patchRemoteSvcMmap2FromTemplate(
                 template = templates.template("remote_svc_mmap2_pid158"),
                 pid = pid,
@@ -270,7 +280,7 @@ class M3Orchestrator(
             )
             allocBase = base
 
-            stateRef.set(M3State.WRITING_STUB)
+            transition(M3State.WRITING_STUB)
             val stubBlob = Arm32ElfBuilder.patchDlopenStubFromTemplate(
                 template = templates.template("dlopen_stub_slot1"),
                 stubBase = base,
@@ -287,7 +297,7 @@ class M3Orchestrator(
                 throw M3ValidationException("MEM_WRITER_FAILED", "mem_writer failed: '$wrOut'")
             }
 
-            stateRef.set(M3State.FLUSHING_ICACHE)
+            transition(M3State.FLUSHING_ICACHE)
             val cflushElf = Arm32ElfBuilder.patchRemoteSvcCacheflushFromTemplate(
                 template = templates.template("remote_svc_cacheflush_pid158"),
                 pid = pid,
@@ -304,7 +314,7 @@ class M3Orchestrator(
             )
             M3Validation.parseSyscallResult(cflushOut)
 
-            stateRef.set(M3State.CALLING_DLOPEN)
+            transition(M3State.CALLING_DLOPEN)
             val dlopenElf = Arm32ElfBuilder.patchRemoteDlopenFromTemplate(
                 template = templates.template("remote_dlopen_pid158"),
                 pid = pid,
@@ -321,7 +331,7 @@ class M3Orchestrator(
                 onUncertain = ::markPoisoned,
             )
 
-            stateRef.set(M3State.VERIFYING_HANDLE)
+            transition(M3State.VERIFYING_HANDLE)
             val resBytes = transport.readMemory(readerPath, base + 0x200L, 8)
             if (resBytes.size == 8 && M3Validation.readUint32Le(resBytes, 0) == 0L) {
                 val errPtr = M3Validation.readUint32Le(resBytes, 4)
@@ -336,13 +346,13 @@ class M3Orchestrator(
             }
             val dlResult = M3Validation.parseDlopenResult(dlOut, resBytes)
 
-            stateRef.set(M3State.CLEANING_STUB_PAGE)
+            transition(M3State.CLEANING_STUB_PAGE)
             cleanupAttempted = true
             when (val outcome = cleanupStubPage(transport, base, pid, svcAddr, config, warnings, ::markPoisoned)) {
                 CleanupOutcome.Ok -> Unit
                 is CleanupOutcome.Warn -> warnings.add(outcome.message)
                 is CleanupOutcome.Poisoned -> {
-                    stateRef.set(M3State.POISONED_REBOOT_REQUIRED)
+                    transition(M3State.POISONED_REBOOT_REQUIRED)
                     result = M3DeployResult.Failure(
                         state = M3State.POISONED_REBOOT_REQUIRED,
                         code = outcome.code,
@@ -354,7 +364,7 @@ class M3Orchestrator(
             }
 
             if (result == null) {
-                stateRef.set(M3State.READING_LOG)
+                transition(M3State.READING_LOG)
                 val logTail = try {
                     transport.shellCommand(
                         "/bin/busybox tail -n 30 /tmp_bt/addon.log 2>/dev/null || echo '(no log)'",
@@ -365,7 +375,7 @@ class M3Orchestrator(
                     ""
                 }
 
-                stateRef.set(M3State.M3_LOADED)
+                transition(M3State.M3_LOADED)
                 result = M3DeployResult.Loaded(
                     slotPath = slotPath,
                     pid = pid,
@@ -378,7 +388,7 @@ class M3Orchestrator(
         } catch (t: TimeoutException) {
             if (allocBase != null || ptraceUncertain) {
                 markPoisoned(poisonReasonRef.get() ?: (t.message ?: "ptrace timeout"))
-                stateRef.set(M3State.POISONED_REBOOT_REQUIRED)
+                transition(M3State.POISONED_REBOOT_REQUIRED)
                 result = M3DeployResult.Failure(
                     state = M3State.POISONED_REBOOT_REQUIRED,
                     code = "PTRACER_TIMEOUT",
@@ -387,7 +397,7 @@ class M3Orchestrator(
                     munmapSkipped = true,
                 )
             } else {
-                stateRef.set(M3State.FAILED)
+                transition(M3State.FAILED)
                 result = M3DeployResult.Failure(
                     state = M3State.FAILED,
                     code = "SHELL_TIMEOUT",
@@ -398,7 +408,7 @@ class M3Orchestrator(
             }
         } catch (c: CancellationException) {
             if (ptraceUncertain) {
-                stateRef.set(M3State.POISONED_REBOOT_REQUIRED)
+                transition(M3State.POISONED_REBOOT_REQUIRED)
                 result = M3DeployResult.Failure(
                     state = M3State.POISONED_REBOOT_REQUIRED,
                     code = "PTRACER_CANCELLED",
@@ -407,7 +417,7 @@ class M3Orchestrator(
                     munmapSkipped = true,
                 )
             } else {
-                stateRef.set(M3State.CANCELLED)
+                transition(M3State.CANCELLED)
                 result = M3DeployResult.Failure(
                     state = M3State.CANCELLED,
                     code = "CANCELLED",
@@ -418,7 +428,7 @@ class M3Orchestrator(
             }
         } catch (e: M3ValidationException) {
             if (ptraceUncertain) {
-                stateRef.set(M3State.POISONED_REBOOT_REQUIRED)
+                transition(M3State.POISONED_REBOOT_REQUIRED)
                 result = M3DeployResult.Failure(
                     state = M3State.POISONED_REBOOT_REQUIRED,
                     code = e.code,
@@ -428,7 +438,7 @@ class M3Orchestrator(
                     dlerrorText = dlerrorText,
                 )
             } else {
-                stateRef.set(M3State.FAILED)
+                transition(M3State.FAILED)
                 result = M3DeployResult.Failure(
                     state = M3State.FAILED,
                     code = e.code,
@@ -440,7 +450,7 @@ class M3Orchestrator(
             }
         } catch (e: Exception) {
             if (ptraceUncertain) {
-                stateRef.set(M3State.POISONED_REBOOT_REQUIRED)
+                transition(M3State.POISONED_REBOOT_REQUIRED)
                 result = M3DeployResult.Failure(
                     state = M3State.POISONED_REBOOT_REQUIRED,
                     code = "PTRACER_TRANSPORT_ERROR",
@@ -449,7 +459,7 @@ class M3Orchestrator(
                     munmapSkipped = true,
                 )
             } else {
-                stateRef.set(M3State.FAILED)
+                transition(M3State.FAILED)
                 result = M3DeployResult.Failure(
                     state = M3State.FAILED,
                     code = "TRANSPORT_ERROR",
@@ -462,10 +472,10 @@ class M3Orchestrator(
             val base = allocBase
             if (base != null && !cleanupAttempted && !ptraceUncertain && !poisonedRef.get()) {
                 val terminalState = stateRef.get()
-                stateRef.set(M3State.CLEANING_STUB_PAGE)
+                transition(M3State.CLEANING_STUB_PAGE)
                 val outcome = cleanupStubPage(transport, base, pid, svcAddr, config, warnings, ::markPoisoned)
                 if (outcome is CleanupOutcome.Poisoned) {
-                    stateRef.set(M3State.POISONED_REBOOT_REQUIRED)
+                    transition(M3State.POISONED_REBOOT_REQUIRED)
                     result = M3DeployResult.Failure(
                         state = M3State.POISONED_REBOOT_REQUIRED,
                         code = outcome.code,
@@ -475,7 +485,7 @@ class M3Orchestrator(
                         dlerrorText = dlerrorText,
                     )
                 } else {
-                    stateRef.set(terminalState)
+                    transition(terminalState)
                 }
             }
             // Never call UsbDeviceConnection.close(); release Interface 0 only.

@@ -1,0 +1,299 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:sony_ilce_toolkit/core/channel/camera_event_channel.dart';
+import 'package:sony_ilce_toolkit/core/channel/camera_platform_channel.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/m2_session_status.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/m3_session_status.dart';
+import 'package:sony_ilce_toolkit/features/camera/presentation/camera_connection_screen.dart';
+import 'package:sony_ilce_toolkit/features/camera/presentation/camera_provider.dart';
+
+class _FakePlatformChannel implements CameraPlatformChannel {
+  List<Map<dynamic, dynamic>> devices = [];
+  Map<dynamic, dynamic> initialM2Status = {};
+  Map<dynamic, dynamic> initialM3Status = {};
+  Map<dynamic, dynamic> cancelM3Response = {'cancelAccepted': true};
+  int startM3Calls = 0;
+  bool? lastConfirmed;
+  bool? lastOpenAfterDeploy;
+  Object? startM3Error;
+  int cancelM3Calls = 0;
+
+  @override
+  Future<List<Map<dynamic, dynamic>>> listUsbDevices() async => devices;
+
+  @override
+  Future<Map<dynamic, dynamic>> openUsbDevice(int deviceId) async => {
+        'success': true,
+        'deviceId': deviceId,
+        'deviceName': 'Sony Service Mode',
+        'vendorId': 0x054C,
+        'productId': 0x0336,
+        'fileDescriptor': 42,
+      };
+
+  @override
+  Future<Map<dynamic, dynamic>> closeUsbDevice() async => {'success': true};
+
+  @override
+  Future<Map<dynamic, dynamic>> getConnectionStatus() async => {
+        'isConnected': true,
+        'deviceId': 2001,
+        'deviceName': 'Sony Service Mode',
+        'vendorId': 0x054C,
+        'productId': 0x0336,
+        'fileDescriptor': 42,
+      };
+
+  @override
+  Future<Map<dynamic, dynamic>> getPlatformInfo() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> startM1Switch() async => {'accepted': true};
+
+  @override
+  Future<Map<dynamic, dynamic>> startReturnToNormalUsbMode() async =>
+      {'accepted': true, 'state': 'STOPPING_SERVICE_MODE'};
+
+  @override
+  Future<Map<dynamic, dynamic>> cancelM1Switch() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> getM1Status() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> startM2Probe() async => {'accepted': true};
+
+  @override
+  Future<Map<dynamic, dynamic>> cancelM2Probe() async => {};
+
+  @override
+  Future<Map<dynamic, dynamic>> getM2Status() async => initialM2Status;
+
+  @override
+  Future<Map<dynamic, dynamic>> startM3Deploy({
+    required bool userConfirmedMutations,
+    bool openAfterDeploy = false,
+  }) async {
+    startM3Calls++;
+    lastConfirmed = userConfirmedMutations;
+    lastOpenAfterDeploy = openAfterDeploy;
+    final err = startM3Error;
+    if (err != null) throw err;
+    return {'accepted': true, 'state': 'VALIDATING_LOCAL_SO'};
+  }
+
+  @override
+  Future<Map<dynamic, dynamic>> cancelM3Deploy() async {
+    cancelM3Calls++;
+    return cancelM3Response;
+  }
+
+  @override
+  Future<Map<dynamic, dynamic>> getM3Status() async => initialM3Status;
+}
+
+class _FakeEventChannel implements CameraEventChannel {
+  final StreamController<dynamic> controller =
+      StreamController<dynamic>.broadcast();
+
+  @override
+  Stream<dynamic> get eventStream => controller.stream;
+
+  Future<void> close() => controller.close();
+}
+
+Map<String, dynamic> _readyM2Status({
+  String modelName = 'ILCE-7RM3',
+  String compat = 'compatible',
+  bool fwVerified = true,
+  bool pingOk = true,
+}) =>
+    {
+      'state': 'READY',
+      'message': 'M2 ready',
+      'deviceId': 2001,
+      'vendorId': 0x054C,
+      'productId': 0x0336,
+      'pingOk': pingOk,
+      'report': {
+        'modelName': modelName,
+        'compatibilityStatus': compat,
+        'firmwareVerified': fwVerified,
+        'imElfPid': 158,
+      },
+    };
+
+void main() {
+  test('isM2ReadyForM3 enforces ILCE-7RM3, compatible, firmwareVerified, and PING OK', () {
+    expect(isM2ReadyForM3(M2SessionStatus.fromMap(_readyM2Status())), isTrue);
+    expect(isM2ReadyForM3(M2SessionStatus.fromMap(_readyM2Status(modelName: 'ILCE-7M3'))), isFalse);
+    expect(isM2ReadyForM3(M2SessionStatus.fromMap(_readyM2Status(compat: 'unknown'))), isFalse);
+    expect(isM2ReadyForM3(M2SessionStatus.fromMap(_readyM2Status(fwVerified: false))), isFalse);
+    expect(isM2ReadyForM3(M2SessionStatus.fromMap(_readyM2Status(pingOk: false))), isFalse);
+  });
+
+  test('M3SessionStatus parses loaded and poisoned snapshots truthfully', () {
+    final loaded = M3SessionStatus.fromMap({
+      'state': 'M3_LOADED',
+      'message': 'Loaded',
+      'deviceId': 2001,
+      'slotPath': '/tmp_bt/addon_ram.so',
+      'pid': 158,
+      'dlopenHandleHex': '0x12345678',
+      'addonLogTail': 'ok',
+      'warnings': ['No dlclose until power-cycle'],
+      'openAfterDeploy': true,
+    });
+    expect(loaded.isLoaded, isTrue);
+    expect(loaded.isRunning, isFalse);
+    expect(loaded.isPoisonedRebootRequired, isFalse);
+    expect(loaded.slotPath, '/tmp_bt/addon_ram.so');
+    expect(loaded.pid, 158);
+    expect(loaded.dlopenHandleHex, '0x12345678');
+    expect(loaded.warnings, ['No dlclose until power-cycle']);
+    expect(loaded.openAfterDeploy, isTrue);
+
+    final poisoned = M3SessionStatus.fromMap({
+      'state': 'POISONED_REBOOT_REQUIRED',
+      'message': 'Timeout during ptrace',
+      'errorCode': 'PTRACER_TIMEOUT',
+      'poisonedRebootRequired': true,
+      'munmapSkipped': true,
+    });
+    expect(poisoned.isPoisonedRebootRequired, isTrue);
+    expect(poisoned.munmapSkipped, isTrue);
+    expect(poisoned.errorCode, 'PTRACER_TIMEOUT');
+  });
+
+  test('M3Notifier handles confirmation, events, cancel, and in-progress errors safely', () async {
+    final platform = _FakePlatformChannel()
+      ..initialM3Status = {'state': 'IDLE', 'message': 'Idle'};
+    final events = _FakeEventChannel();
+    addTearDown(events.close);
+
+    final notifier = M3Notifier(platform, events);
+    addTearDown(notifier.dispose);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(await notifier.startM3Deploy(userConfirmedMutations: false), isFalse);
+    expect(platform.startM3Calls, 0);
+
+    expect(
+      await notifier.startM3Deploy(
+        userConfirmedMutations: true,
+        openAfterDeploy: true,
+      ),
+      isTrue,
+    );
+    expect(platform.startM3Calls, 1);
+    expect(platform.lastConfirmed, isTrue);
+    expect(platform.lastOpenAfterDeploy, isTrue);
+
+    events.controller.add({
+      'event': 'm3StateChanged',
+      'state': 'UPLOADING_PAYLOAD',
+      'message': 'Uploading...',
+      'cancelAllowed': true,
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(notifier.state.isRunning, isTrue);
+    expect(notifier.state.cancelAllowed, isTrue);
+
+    platform.startM3Error = PlatformException(code: 'M3_ALREADY_IN_PROGRESS', message: 'busy');
+    expect(await notifier.startM3Deploy(userConfirmedMutations: true), isFalse);
+    expect(notifier.state.state, 'UPLOADING_PAYLOAD');
+
+    final cancelOut = await notifier.cancelM3Deploy();
+    expect(cancelOut['cancelAccepted'], isTrue);
+    expect(platform.cancelM3Calls, 1);
+
+    platform.startM3Error = PlatformException(code: 'POISONED_REBOOT_REQUIRED', message: 'power cycle');
+    expect(await notifier.startM3Deploy(userConfirmedMutations: true), isFalse);
+    expect(notifier.state.isPoisonedRebootRequired, isTrue);
+  });
+
+  testWidgets('CameraConnectionScreen gates M3 deploy behind confirmation modal and shows poisoned state',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final platform = _FakePlatformChannel()
+      ..initialM2Status = _readyM2Status()
+      ..devices = [
+        {
+          'deviceId': 2001,
+          'deviceName': 'Sony Service Mode (0x0336)',
+          'vendorId': 0x054C,
+          'productId': 0x0336,
+        },
+      ];
+    final events = _FakeEventChannel();
+    addTearDown(events.close);
+
+    final container = ProviderContainer(
+      overrides: [
+        cameraPlatformChannelProvider.overrideWithValue(platform),
+        cameraEventChannelProvider.overrideWithValue(events),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(cameraProvider.notifier).applyServiceModeConnected(
+          deviceId: 2001,
+          deviceName: 'Sony Service Mode (0x0336)',
+          vendorId: 0x054C,
+          productId: 0x0336,
+          fileDescriptor: 42,
+        );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: CameraConnectionScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Deploy M3 RAM Addon'), findsOneWidget);
+    await tester.tap(find.text('Deploy M3 RAM Addon'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Confirm M3 Pure-RAM Deploy'), findsOneWidget);
+    final disabledBtn = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'Confirm & Deploy'),
+    );
+    expect(disabledBtn.onPressed, isNull);
+
+    final confirmCb = find.text('I understand these RAM/tmpfs mutations and want to run M3 once.');
+    await tester.ensureVisible(confirmCb);
+    await tester.tap(confirmCb);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Confirm & Deploy'));
+    await tester.pumpAndSettle();
+    expect(platform.startM3Calls, 1);
+    expect(platform.lastConfirmed, isTrue);
+    expect(platform.lastOpenAfterDeploy, isFalse);
+
+    events.controller.add({
+      'event': 'm3StateChanged',
+      'state': 'POISONED_REBOOT_REQUIRED',
+      'message': 'Ptrace timed out.',
+      'errorCode': 'PTRACER_TIMEOUT',
+      'poisonedRebootRequired': true,
+      'munmapSkipped': true,
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('POISONED_REBOOT_REQUIRED: power-cycle'), findsOneWidget);
+    expect(find.text('Deploy M3 RAM Addon'), findsNothing);
+    expect(find.text('Return to Normal USB Mode'), findsOneWidget);
+  });
+}

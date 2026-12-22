@@ -9,6 +9,7 @@ import 'package:sony_ilce_toolkit/features/camera/domain/camera_connection_state
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_device.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_firmware.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/m2_session_status.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/m3_session_status.dart';
 
 final cameraPlatformChannelProvider = Provider((ref) => CameraPlatformChannel());
 final cameraEventChannelProvider = Provider((ref) => CameraEventChannel());
@@ -394,8 +395,111 @@ final m1StatusProvider = StateNotifierProvider<M1Notifier, M1SwitchStatus>((ref)
   return M1Notifier(platformChannel, eventChannel, cameraNotifier);
 });
 
+class M3Notifier extends StateNotifier<M3SessionStatus> {
+  final CameraPlatformChannel _platformChannel;
+  final CameraEventChannel _eventChannel;
+  StreamSubscription<dynamic>? _subscription;
+
+  M3Notifier(this._platformChannel, this._eventChannel)
+      : super(const M3SessionStatus()) {
+    _listen();
+    unawaited(syncStatus());
+  }
+
+  void _listen() {
+    _subscription = _eventChannel.eventStream.listen(
+      (event) {
+        if (!mounted || event is! Map) return;
+        if (event['event'] != 'm3StateChanged') return;
+        state = M3SessionStatus.fromMap(event);
+      },
+      onError: (Object err) {
+        AppLogger.w('M3 event stream error: $err');
+      },
+    );
+  }
+
+  Future<void> syncStatus() async {
+    try {
+      final map = await _platformChannel.getM3Status();
+      if (!mounted || map.isEmpty) return;
+      state = M3SessionStatus.fromMap(map);
+    } catch (e) {
+      AppLogger.w('Failed to sync M3 status: $e');
+    }
+  }
+
+  Future<bool> startM3Deploy({
+    required bool userConfirmedMutations,
+    bool openAfterDeploy = false,
+  }) async {
+    if (!userConfirmedMutations) {
+      return false;
+    }
+    try {
+      final res = await _platformChannel.startM3Deploy(
+        userConfirmedMutations: true,
+        openAfterDeploy: openAfterDeploy,
+      );
+      return res['accepted'] == true;
+    } on PlatformException catch (e) {
+      if (e.code == 'M3_ALREADY_IN_PROGRESS' ||
+          e.code == 'USB_OPERATION_IN_PROGRESS') {
+        return false;
+      }
+      if (mounted) {
+        final poisoned = e.code == 'POISONED_REBOOT_REQUIRED';
+        state = M3SessionStatus(
+          state: poisoned ? 'POISONED_REBOOT_REQUIRED' : 'FAILED',
+          message: e.message ?? e.code,
+          errorCode: e.code,
+          poisonedRebootRequired: poisoned,
+          munmapSkipped: poisoned,
+        );
+      }
+      return false;
+    } catch (e) {
+      if (mounted) {
+        state = M3SessionStatus(
+          state: 'FAILED',
+          message: e.toString(),
+          errorCode: 'M3_START_ERROR',
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>> cancelM3Deploy() async {
+    try {
+      final res = await _platformChannel.cancelM3Deploy();
+      return {
+        'cancelAccepted': res['cancelAccepted'] == true,
+        'cancelMessage': res['cancelMessage'] as String?,
+      };
+    } catch (e) {
+      return {
+        'cancelAccepted': false,
+        'cancelMessage': e.toString(),
+      };
+    }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+}
+
 final m2StatusProvider = StateNotifierProvider<M2Notifier, M2SessionStatus>((ref) {
   final platformChannel = ref.watch(cameraPlatformChannelProvider);
   final eventChannel = ref.watch(cameraEventChannelProvider);
   return M2Notifier(platformChannel, eventChannel);
+});
+
+final m3StatusProvider = StateNotifierProvider<M3Notifier, M3SessionStatus>((ref) {
+  final platformChannel = ref.watch(cameraPlatformChannelProvider);
+  final eventChannel = ref.watch(cameraEventChannelProvider);
+  return M3Notifier(platformChannel, eventChannel);
 });

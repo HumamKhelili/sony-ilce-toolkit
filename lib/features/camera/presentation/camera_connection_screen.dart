@@ -9,6 +9,7 @@ import 'package:sony_ilce_toolkit/features/camera/domain/camera_connection_state
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_device.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_firmware.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/m2_session_status.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/m3_session_status.dart';
 import 'package:sony_ilce_toolkit/features/camera/presentation/camera_provider.dart';
 
 class CameraConnectionScreen extends ConsumerStatefulWidget {
@@ -30,9 +31,11 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
     final connectionState = ref.watch(cameraProvider);
     final m1Status = ref.watch(m1StatusProvider);
     final m2Status = ref.watch(m2StatusProvider);
+    final m3Status = ref.watch(m3StatusProvider);
     final notifier = ref.read(cameraProvider.notifier);
     final m1Notifier = ref.read(m1StatusProvider.notifier);
     final m2Notifier = ref.read(m2StatusProvider.notifier);
+    final m3Notifier = ref.read(m3StatusProvider.notifier);
     final devices = notifier.detectedDevices;
     final isConnectedService = connectionState is Connected &&
         connectionState.vendorId == 0x054C &&
@@ -63,6 +66,10 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
             if (isConnectedService || m2Status.state != 'IDLE') ...[
               const SizedBox(height: 12),
               _buildM2ProbeCard(context, connectionState, m1Status, m2Status, m2Notifier),
+            ],
+            if (isConnectedService || m3Status.state != 'IDLE') ...[
+              const SizedBox(height: 12),
+              _buildM3DeployCard(context, connectionState, m1Status, m2Status, m3Status, m3Notifier),
             ],
             const SizedBox(height: 20),
             Text(
@@ -577,6 +584,192 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
     );
   }
 
+  Widget _buildM3DeployCard(
+    BuildContext context,
+    CameraConnectionState connectionState,
+    M1SwitchStatus m1Status,
+    M2SessionStatus m2Status,
+    M3SessionStatus m3Status,
+    M3Notifier m3Notifier,
+  ) {
+    final isConnectedService = connectionState is Connected &&
+        connectionState.vendorId == 0x054C &&
+        connectionState.productId == 0x0336;
+    final anyRunning =
+        m1Status.isRunning || m2Status.isRunning || m3Status.isRunning;
+    final m2ReadyVerified = isM2ReadyForM3(m2Status);
+    final canDeploy = isConnectedService &&
+        !anyRunning &&
+        m2ReadyVerified &&
+        !m3Status.isPoisonedRebootRequired;
+
+    final statusColor = m3Status.isPoisonedRebootRequired
+        ? Colors.red
+        : m3Status.isLoaded
+            ? Colors.green
+            : m3Status.isFailed
+                ? Colors.red
+                : m3Status.isCancelled
+                    ? Colors.orange
+                    : m3Status.isRunning
+                        ? Colors.blue
+                        : Colors.grey;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'M3 Pure-RAM Deploy (${m3Status.state})',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              StatusChip(label: m3Status.state, color: statusColor),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            m3Status.message,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (m3Status.isPoisonedRebootRequired) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.red.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.red),
+              ),
+              child: const Text(
+                'POISONED_REBOOT_REQUIRED: power-cycle the camera before retrying. Do not attempt munmap or another deploy.',
+                style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          _buildInfoRow(
+            context,
+            'Payload',
+            '$kM3PayloadAssetName ($kM3PayloadSizeBytes B, commit $kM3PayloadSourceCommit)',
+          ),
+          if (m3Status.errorCode != null)
+            _buildInfoRow(context, 'Code', m3Status.errorCode!),
+          if (m3Status.slotPath != null)
+            _buildInfoRow(context, 'Slot', m3Status.slotPath!),
+          if (m3Status.pid != null)
+            _buildInfoRow(context, 'PID', m3Status.pid.toString()),
+          if (m3Status.dlopenHandleHex != null)
+            _buildInfoRow(context, 'dlopen', m3Status.dlopenHandleHex!),
+          if (m3Status.dlerrorText != null)
+            _buildInfoRow(context, 'dlerror', m3Status.dlerrorText!),
+          if (m3Status.warnings.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            ...m3Status.warnings.map(
+              (w) => Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  'Warning: $w',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: Colors.orange),
+                ),
+              ),
+            ),
+          ],
+          if (m3Status.addonLogTail != null &&
+              m3Status.addonLogTail!.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            SelectableText(
+              m3Status.addonLogTail!.trim(),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                  ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (canDeploy)
+                ElevatedButton.icon(
+                  onPressed: () => _handleM3DeployTap(context, m3Notifier),
+                  icon: const Icon(Icons.memory),
+                  label: const Text('Deploy M3 RAM Addon'),
+                ),
+              if (m3Status.isRunning && m3Status.cancelAllowed)
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final outcome = await m3Notifier.cancelM3Deploy();
+                    if (!mounted) return;
+                    final msg = outcome['cancelMessage'] as String?;
+                    if (outcome['cancelAccepted'] != true &&
+                        msg != null &&
+                        msg.isNotEmpty) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(content: Text(msg)),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.cancel),
+                  label: const Text('Cancel Pre-Ptrace'),
+                ),
+              if (m3Status.isRunning && !m3Status.cancelAllowed)
+                Text(
+                  'Ptrace step active — cancellation locked',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: Colors.orange),
+                ),
+            ],
+          ),
+          if (!m2ReadyVerified &&
+              isConnectedService &&
+              !m3Status.isPoisonedRebootRequired &&
+              !m3Status.isRunning) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Requires M2 READY + PING OK + verified compatible ILCE-7RM3 firmware before deploying.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: Colors.grey),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleM3DeployTap(
+    BuildContext context,
+    M3Notifier m3Notifier,
+  ) async {
+    final choice = await showDialog<Map<String, dynamic>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _M3ConfirmationDialog(),
+    );
+    if (!mounted || choice == null || choice['confirmed'] != true) {
+      return;
+    }
+    await m3Notifier.startM3Deploy(
+      userConfirmedMutations: true,
+      openAfterDeploy: choice['openAfterDeploy'] == true,
+    );
+  }
+
   String _formatImElfSummary(M2RuntimeReport report) {
     final pid = report.imElfPid != null ? 'PID ${report.imElfPid}' : 'not found';
     final match = report.imElfMatchesDefault158 == null
@@ -623,6 +816,87 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
           ),
         ],
       ),
+    );
+  }
+}
+
+class _M3ConfirmationDialog extends StatefulWidget {
+  const _M3ConfirmationDialog();
+
+  @override
+  State<_M3ConfirmationDialog> createState() => _M3ConfirmationDialogState();
+}
+
+class _M3ConfirmationDialogState extends State<_M3ConfirmationDialog> {
+  bool _confirmed = false;
+  bool _openAfterDeploy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Confirm M3 Pure-RAM Deploy'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Proceeding will execute these runtime mutations on the connected ILCE-7RM3:',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            const Text('1. Write "keepalive" to /sys/power/wake_lock (best-effort).'),
+            const Text('2. Remount /tmp_bt tmpfs to 16M (or mount tmpfs on existing /tmp_bt).'),
+            const Text('3. Upload ARM32 helper ELFs and $kM3PayloadAssetName ($kM3PayloadSizeBytes B) to /tmp_bt/.'),
+            const Text('4. Attach to im.elf via ptrace (mmap2, mem_writer, cacheflush, dlopen).'),
+            const SizedBox(height: 10),
+            const Text(
+              '• Volatile RAM only: zero flash writes and zero kernel modules (.ko).\n'
+              '• No dlclose() until camera power-cycle.\n'
+              '• StopSenser (0x0BFF) exits Service Mode without unloading RAM code.\n'
+              '• A ptrace failure or timeout latches POISONED_REBOOT_REQUIRED and skips munmap — power-cycle the camera.\n'
+              '• Keep USB OTG cable secure and battery charged. Cancellation locks at ALLOCATING_STUB_PAGE.',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text(
+                'Open extension menu immediately after load (/tmp_bt/addon_open)',
+                style: TextStyle(fontSize: 13),
+              ),
+              value: _openAfterDeploy,
+              onChanged: (v) => setState(() => _openAfterDeploy = v ?? false),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text(
+                'I understand these RAM/tmpfs mutations and want to run M3 once.',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              value: _confirmed,
+              onChanged: (v) => setState(() => _confirmed = v ?? false),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _confirmed
+              ? () => Navigator.of(context).pop({
+                    'confirmed': true,
+                    'openAfterDeploy': _openAfterDeploy,
+                  })
+              : null,
+          child: const Text('Confirm & Deploy'),
+        ),
+      ],
     );
   }
 }

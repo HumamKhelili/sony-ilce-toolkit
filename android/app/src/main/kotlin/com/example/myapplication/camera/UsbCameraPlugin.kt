@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.example.myapplication.platform.PlatformInfo
+import io.flutter.FlutterInjector
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -43,6 +44,31 @@ class UsbCameraPlugin(private val context: Context) :
     @Volatile
     private var m2Initialized = false
 
+    @Volatile
+    private var m3Initialized = false
+
+    val m3SessionManager: M3SessionManager by lazy {
+        m3Initialized = true
+        val gateway = AndroidM2Gateway(usbDeviceManager, usbPermissionHandler, usbConnectionManager)
+        val transportFactory = M3TransportFactory(gateway, senserSequenceStore)
+        M3SessionManager(
+            gateway = gateway,
+            transportOpener = { isCancelled -> transportFactory.open(isCancelled = isCancelled) },
+            templates = AndroidM3ElfTemplateProvider(context.assets),
+            payloadProvider = ::loadBundledM3PayloadBytes,
+            m2StatusProvider = {
+                if (m2Initialized) {
+                    m2SessionManager.getCurrentSnapshot()
+                } else {
+                    M2SessionSnapshot(state = M2State.IDLE, message = "Idle")
+                }
+            },
+            onStateChanged = { snapshot ->
+                sendEvent("m3StateChanged", snapshot.toEventMap())
+            },
+        )
+    }
+
     val m1Orchestrator: M1Orchestrator by lazy {
         M1Orchestrator(
             usbGateway = AndroidM1UsbGateway(usbDeviceManager, usbPermissionHandler, usbConnectionManager),
@@ -52,6 +78,9 @@ class UsbCameraPlugin(private val context: Context) :
                     senserSequenceStore.reset()
                     if (m2Initialized) {
                         m2SessionManager.resetIfIdle()
+                    }
+                    if (m3Initialized) {
+                        m3SessionManager.onUsbDisconnectedOrNormalMode("Camera returned to Normal USB Mode (0x0BFF).")
                     }
                 }
                 sendEvent("m1StateChanged", snapshot.toEventMap())
@@ -175,6 +204,9 @@ class UsbCameraPlugin(private val context: Context) :
                             m2SessionManager.resetIfIdle()
                         }
                     }
+                    if (m3Initialized) {
+                        m3SessionManager.onUsbDisconnectedOrNormalMode("USB device closed.")
+                    }
                     senserSequenceStore.reset()
                     val activeDeviceId = usbConnectionManager.activeDevice?.deviceId
                     val closeResult = usbConnectionManager.closeDevice()
@@ -240,6 +272,48 @@ class UsbCameraPlugin(private val context: Context) :
                     result.success(m2SessionManager.getCurrentSnapshot().toEventMap())
                 }
 
+                "startM3Deploy" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val confirmed = args?.get("userConfirmedMutations") == true
+                    val openAfterDeploy = args?.get("openAfterDeploy") == true
+                    if (!confirmed) {
+                        result.error(
+                            "CONFIRMATION_REQUIRED",
+                            "Explicit user confirmation is required before /tmp_bt remount, wake lock, and RAM load.",
+                            null,
+                        )
+                        return
+                    }
+                    if (m3Initialized && m3SessionManager.isPoisonedRebootRequired) {
+                        result.error(
+                            "POISONED_REBOOT_REQUIRED",
+                            m3SessionManager.getCurrentSnapshot().message,
+                            null,
+                        )
+                        return
+                    }
+                    if (!acquireUsbOperationSlot(result)) return
+                    val config = M3DeployConfig(
+                        userConfirmedMutations = true,
+                        openAfterDeploy = openAfterDeploy,
+                    )
+                    submitUsbTask(
+                        result = result,
+                        acceptedState = { m3SessionManager.getCurrentSnapshot().state.name },
+                        errorTag = "M3 pure-RAM deploy execution error",
+                    ) {
+                        m3SessionManager.runM3Deploy(config)
+                    }
+                }
+
+                "cancelM3Deploy" -> {
+                    result.success(m3SessionManager.cancelM3Deploy())
+                }
+
+                "getM3Status" -> {
+                    result.success(m3SessionManager.getCurrentSnapshot().toEventMap())
+                }
+
                 else -> {
                     result.notImplemented()
                 }
@@ -258,6 +332,10 @@ class UsbCameraPlugin(private val context: Context) :
         }
         if (m2Initialized && m2SessionManager.isOperationRunning()) {
             result.error("M2_ALREADY_IN_PROGRESS", "An M2 read-only probe is already in progress.", null)
+            return false
+        }
+        if (m3Initialized && m3SessionManager.isOperationRunning()) {
+            result.error("M3_ALREADY_IN_PROGRESS", "An M3 deploy operation is already in progress.", null)
             return false
         }
         if (!usbOpBusy.compareAndSet(false, true)) {
@@ -357,6 +435,9 @@ class UsbCameraPlugin(private val context: Context) :
                                         m2SessionManager.resetIfIdle()
                                     }
                                 }
+                                if (m3Initialized) {
+                                    m3SessionManager.onUsbDisconnectedOrNormalMode("USB device detached.")
+                                }
                                 senserSequenceStore.reset()
                                 usbConnectionManager.closeDevice()
                                 sendEvent("usbConnectionClosed", mapOf("deviceId" to usbDevice.deviceId))
@@ -377,6 +458,12 @@ class UsbCameraPlugin(private val context: Context) :
         } catch (e: Exception) {
             Log.e(TAG, "Failed to register USB state receiver: ${e.message}", e)
         }
+    }
+
+    private fun loadBundledM3PayloadBytes(): ByteArray {
+        val assetKey = FlutterInjector.instance().flutterLoader()
+            .getLookupKeyForAsset("assets/payloads/demo_native_tab7_ram_en.so")
+        return context.assets.open(assetKey).use { it.readBytes() }
     }
 
     fun sendEvent(eventType: String, data: Map<String, Any?>) {
@@ -425,6 +512,9 @@ class UsbCameraPlugin(private val context: Context) :
         m1Orchestrator.cancelM1Switch()
         if (m2Initialized) {
             m2SessionManager.cancelM2Probe()
+        }
+        if (m3Initialized) {
+            m3SessionManager.cancelM3Deploy()
         }
         m1Executor.shutdownNow()
         senserSequenceStore.reset()
