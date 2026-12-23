@@ -94,8 +94,8 @@
   * **`/tmp_bt` (M3 constraint):** `mounted=yes, tmpfs=yes, dir=yes` — `none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0` (~1,024 KB total; `demo_native_tab7_ram_en.so` is `469,500` bytes, leaving ~565.5 KiB headroom; was `469,852` bytes at M2 validation).
 * **Minor Follow-Up (Non-Blocking):** Narrow-screen truncation on the device card (`Disco...` button and `Build: 3711...` chip in `camera_connection_screen.dart`).
 
-## M3 Design Status (Superseded by PR 1-PR 5 Status Below)
-- **Design & Safety Spec:** `docs/M3_DESIGN_AND_SAFETY.md` (PR 1-PR 5 offline JVM + Flutter unit/widget verified at `9c363ce`; APK build/asset check, `RMX5555` smoke check, and physical camera validation pending; `NotImplementedInjectionService` unchanged).
+## M3 Design Status (Superseded by M3 Physical Validation Status Below)
+- **Design & Safety Spec:** `docs/M3_DESIGN_AND_SAFETY.md` (M3 v1 pure-RAM **physically validated** on `ILCE-7RM3` fw `3.10` on `2026-12-23`; see `docs/M3_PHYSICAL_VALIDATION.md`. `NotImplementedInjectionService` unchanged).
 - **Upstream blockers resolved:** `tools/ram_loader/__init__.py`, `tools/vendor/pmca/platform/backend/senser.py`, and `tools/vendor/pmca/usb/sony.py` verified (`ep=0` `FileControl` `0xFF01`, shared `sequence` counter, `DEFAULT_ENTRY = 0x10100`, 256 B `ELF32` header).
 - **Explicitly excluded from M3 v1:** Kernel modules (`a7r3_fl4.ko`, `a7r3_lut_probe.ko`, etc.) and optional dual-HUD payload (`gen_dual_hud_payload.py`).
 - **M3 gates (resolved 2026-12-21):** Golden vectors captured locally (see below) and GPL-3.0 / MIT licensing resolved (`LICENSE` + `THIRD_PARTY_NOTICES.md`).
@@ -106,12 +106,12 @@
 - Verified `wrap_arm_elf` (`<HHIIIIIHHHHHH` @ offset 16, `DEFAULT_ENTRY = 0x10100`), Senser `FileControl` (`0xFF01`) `4 - (len % 4)` NUL padding & shared `sequence`, `show_hex`/`mem_writer` PID bounds (`10..32767` constant length), ARMv7 `movw` `imm4` byte `+2` encoding, unconditional `.ltorg` slots for all `remote_svc_*` args, and exact offsets across all 7 templates (no dynamic resizing; `nr` kept fixed per template).
 - **Licensing gate (resolved 2026-12-21):** Repository licensed under **GPL-3.0** (`LICENSE`), with verbatim `Sony-PMCA-RE` MIT notice and `a7r3-ram-extension-menu` / fork (`https://github.com/HumamKhelili/a7r3-ram-extension-menu/`) source provenance in `THIRD_PARTY_NOTICES.md`. Unblocked to commit `Arm32ElfBuilder.kt` and golden-vector fixtures.
 
-## M3 Implementation Status (PR 1–PR 5 — Offline JVM & Flutter Verified)
+## M3 Implementation Status (PR 1–PR 5 + Physical M3 v1 Validation PASSED)
 
-* **Updated:** 2026-12-22
-* **Branch / HEAD:** `feat/m3-pr5-ui-channel` @ `9c363ce` (`feat(m3): add M3SessionManager, MethodChannel wiring, confirmation modal, and tests`) — local commits, not yet pushed to `origin`.
-* **Prior M3 Commits:** `5576652` (PR 4 docs), `81ecfd0` (PR 4 `AndroidM3Transport`, `SenserSequenceStore`, 7 runtime `.bin` templates totaling `7,971` B under `android/app/src/main/assets/m3_templates/`), `8708bb6` (PR 3 docs), `f5f2414` (PR 3 `M3Orchestrator` + Senser framing fix), `f9ad484` (PR 1 & PR 2 `Arm32ElfBuilder.kt`, `SenserFileTransfer.kt`, `M3GoldenVectorsTest.kt`), `45e2add` (PR 1 `M3Validation.kt`, `M3State`).
-* **Physical Status:** **NOT physically validated on camera.** `startM3Deploy` / `cancelM3Deploy` / `getM3Status` are now wired behind an explicit user confirmation modal on the camera connection screen; `NotImplementedInjectionService` (`lib/features/injection/`) remains untouched as the default Dart safety stub.
+* **Updated:** 2026-12-23
+* **Branch / Base HEAD:** `feat/m3-pr5-ui-channel` @ `460ef10` (plus the 8 runtime/test fixes commit and `docs/M3_PHYSICAL_VALIDATION.md` commit pushed to `origin/feat/m3-pr5-ui-channel`).
+* **Prior M3 Commits:** `460ef10` (PR 5 docs), `9c363ce` (PR 5 `M3SessionManager`, MethodChannel wiring, confirmation modal, tests), `5576652` (PR 4 docs), `81ecfd0` (PR 4 `AndroidM3Transport`, `SenserSequenceStore`, 7 runtime `.bin` templates totaling `7,971` B under `android/app/src/main/assets/m3_templates/`), `8708bb6` (PR 3 docs), `f5f2414` (PR 3 `M3Orchestrator` + Senser framing fix), `f9ad484` (PR 1 & PR 2 `Arm32ElfBuilder.kt`, `SenserFileTransfer.kt`, `M3GoldenVectorsTest.kt`), `45e2add` (PR 1 `M3Validation.kt`, `M3State`).
+* **Physical Status:** **PASSED (Userspace Pure-RAM v1)** on Sony `ILCE-7RM3` fw `3.10` + `RMX5555` (`app-debug.apk`, `75,502,314` B, SHA-256 `4117DC6A0A3F3F609956D5A64119C6DEF5A24ADC930115B7117B5C36380F349E`). `M3_LOADED` in `3.08 s` (`469,540/469,540` B in `29` chunks, PID `158`, handle `0x204090`, `SDK_TAB7_ALIVE`, `Extension Menu` rendered live in English on LCD). **Battery pull** clears the menu (power switch OFF/ON does not). Full record: `docs/M3_PHYSICAL_VALIDATION.md`. `NotImplementedInjectionService` remains untouched as the Dart safety stub.
 
 ### Files Committed in PR 5 (`9c363ce`, 11 files, `+1,712 / -27`; `.idea/vcs.xml` and `docs/pr5f.ps1` left untracked; `docs/pr5.ps1` deleted)
 * Modified: `M3Orchestrator.kt`, `UsbCameraPlugin.kt`, `lib/core/channel/camera_platform_channel.dart`, `lib/features/camera/presentation/camera_connection_screen.dart`, `lib/features/camera/presentation/camera_provider.dart`, `test/camera_scan_sync_test.dart`, `test/m2_session_test.dart`
@@ -132,7 +132,18 @@
 * **Not yet run on `9c363ce`:** Debug/release APK build & install (asset bundling check for `.so` + 7 `.bin` templates), `RMX5555` device smoke test.
 * **Physical Camera (`ILCE-7RM3` fw `3.10`):** M3 not tested.
 
-### Next Step (APK Asset Verification, RMX5555 Smoke Check & Supervised Camera Validation)
-* Build the debug APK with JDK 17 (`flutter build apk --debug`) and inspect its ZIP entries to verify `assets/payloads/demo_native_tab7_ram_en.so` (`469,500` B) and all 7 `m3_templates/*.bin` assets (`7,971` B) are bundled cleanly.
-* Install and smoke-test on `RMX5555` (Android 15) prior to connecting the camera: verify confirmation modal rendering, Unicode bullets/em dashes, and clean M1/M2 regression behavior.
-* Only after APK + `RMX5555` pass, plan a supervised physical `ILCE-7RM3` fw `3.10` M3 run (power-cycle reset plan ready; note that the 4 `a7r3_fl4.ko`-gated menu entries are expected to show unavailable in userspace-only M3 v1).
+### Physical M3 v1 Fixes Committed Alongside Validation Report (8 files)
+* **USB `usbfs` 16 KiB chunking:** `M2SessionManager.kt` (`MAX_USBFS_BULK_BYTES = 16_384`, `writeBulkChunked`, capped `bulkReadCommand`) + `AndroidBulkWriteChunkingTest.kt` (`108` lines).
+* **BusyBox `df` absence fallback:** `M3Validation.kt` (`isDfUnavailable`, `verifyTmpfsMountAndCapacity`), `M3Orchestrator.kt` (`df -k /tmp_bt 2>&1 || /bin/busybox df -k /tmp_bt 2>&1 || true`), and `M3ValidationTest.kt` (+2 tests).
+* **EventChannel & device refresh:** `camera_event_channel.dart` (`_cachedStream`), `camera_provider.dart` (`unawaited` + `usbDeviceAttached`/`usbDeviceDetached` refresh).
+* **Diagnostics:** `UsbCameraPlugin.kt` + `M2SessionManager.kt` `M2TRACE` logging.
+
+### Latest Automated Verification (Current Working Tree)
+* **Android JVM Unit Tests (JDK 17):** `119/119` passed (`0` failures, `0` errors, `0` skipped) (`AndroidM3TransportTest` (`5/5`), `AndroidBulkWriteChunkingTest` (`5/5`), `M2SessionManagerTest` (`6/6`), `SenserServiceModeProtocolTest` (`15/15`), `M1OrchestratorTest` (`25/25`), `M3GoldenVectorsTest` (`5/5`), `M3OrchestratorTest` (`14/14`), `M3SessionManagerTest` (`8/8`), `M3ValidationTest` (`14/14`), `SenserAuthTest` (`22/22`))
+* **Flutter Tests:** 00:14 +14: All tests passed!
+* **Flutter Analyze:** `0` errors, `0` warnings, `5` info (5 issues found. (ran in 10.8s))
+
+### Open Coverage Gaps & Next Steps
+* **Immediate follow-up fix (then re-test on camera):** Force fresh M2 auth (eliminating the `15.4 s` `verifyEchoPing` stall on closed terminals), clean up nested `probeEchoPing`/`verifyEchoPing` trace wrappers, and fix misleading `execution error` task tags in `UsbCameraPlugin.submitUsbTask`.
+* **Re-test checklist:** Cold `0x0BFF -> 0x0336 -> M2 -> M3` single-session chain, post-`M3_LOADED` `StopSenser` (`0x0336 -> 0x0BFF`), fresh M2 probe after battery pull confirming `/tmp_bt` reset to `1024k`, and optional second-slot load (`addon_ram_2.so`).
+* **M3.5 (planned after auth fix re-test):** Evaluate kernel-module loading (`a7r3_fl4.ko` + `default-18.bin`) for full injection features behind explicit user authorization and verified recovery design.

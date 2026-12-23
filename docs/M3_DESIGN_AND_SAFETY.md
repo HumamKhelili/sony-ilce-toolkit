@@ -1,6 +1,6 @@
 # Milestone 3 (M3) — Pure-RAM Injection Design & Safety Contract 
 
-> **Status:** PARTIALLY IMPLEMENTED (PR 1-PR 5 offline JVM 112/112 + Flutter 14/14 verified at `9c363ce`; APK build, `RMX5555` smoke check, and physical camera run pending) — **NOT physically validated.**
+> **Status:** IMPLEMENTED & PHYSICALLY VALIDATED (M3 v1 userspace pure-RAM passed on `ILCE-7RM3` fw `3.10` on `2026-12-23`, `app-debug.apk` SHA-256 `4117DC6A0A3F3F609956D5A64119C6DEF5A24ADC930115B7117B5C36380F349E`; see `docs/M3_PHYSICAL_VALIDATION.md`). Battery pull required to unload (power switch OFF/ON does not clear RAM).
 > **Target:** Sony `ILCE-7RM3` (A7R III) **firmware `3.10` only**.
 > **Baseline:** `main` @ `35409ec` (M2 physically validated read-only on `ILCE-7RM3` fw `3.10`, realme C85 Pro `RMX5555` / Android 15, APK SHA-256 `034EB48109D72AECBABD31CE6584BB4F53A041735833ED9AF7E92E547DD3B21D`).
 > **M1 Anchor:** `80ff40c93e025ff1cfa79036949ae5a15a9509ab` (`7r3tk.apk`, 17,297,549 bytes, SHA-256 `748C6EE327CAB7154B32217E356929D2F6F70F5CD0C483B79417C6EC55B91E1D`).
@@ -133,7 +133,7 @@ Source: `tools/deploy_ram.py`.
      - If already `tmpfs` (`^\S+\s+/tmp_bt\s+tmpfs\s`): `mount -o remount,size=16M /tmp_bt`.
      - If unmounted: require `if [ -d /tmp_bt ]; then echo DIR_OK; fi`, then `mount -t tmpfs -o size=16M none /tmp_bt`.
      - If mounted as anything other than `tmpfs`: **ABORT immediately** (flash protection).
-   - **Re-verify** `/proc/mounts` shows `tmpfs` at `/tmp_bt` **and** `df -k /tmp_bt` free KB `>= (len(so) + 4096) // 1024 + 1024`.
+   - **Re-verify** `/proc/mounts` shows `tmpfs` at `/tmp_bt` **and** `df -k /tmp_bt` free KB `>= (len(so) + 4096) // 1024 + 1024` (note: on `ILCE-7RM3` fw `3.10`, BusyBox lacks `df` — observed `ash: df: not found` / `df: applet not found` — so `M3Orchestrator` falls back to validating `tmpfs` + `/proc/mounts` `size=` >= `tmpbtNeedKb` and records a free-space-unverified warning, matching upstream `deploy_ram.py`).
 3. **Verify `im.elf` & maps:** Dynamic `pidof im.elf` (single numeric PID in `10..2000`, `/proc/<pid>/comm == "im.elf"`, `/proc/<pid>/exe` ends with `/im.elf`; log note if `!= 158`). Confirm all 6 `REQUIRED_IM_LIBS` exist as `r-xp` entries in `/proc/<pid>/maps`.
 4. **Upload I/O helpers:** `sdk_show_hex` (`source = /proc/<pid>/mem`, `max_bytes = 256`) and `sdk_mem_writer` (`pid`), `chmod 700`.
 5. **Markers & slot selection:**
