@@ -66,12 +66,14 @@ class CameraPlatformChannel {
   Future<Map<dynamic, dynamic>> startM3Deploy({
     required bool userConfirmedMutations,
     bool openAfterDeploy = false,
+    bool includeKernelModule = false,
   }) async {
     final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
       'startM3Deploy',
       {
         'userConfirmedMutations': userConfirmedMutations,
         'openAfterDeploy': openAfterDeploy,
+        'includeKernelModule': includeKernelModule,
       },
     );
     return result ?? {};

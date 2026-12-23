@@ -437,6 +437,7 @@ class M3Notifier extends StateNotifier<M3SessionStatus> {
   Future<bool> startM3Deploy({
     required bool userConfirmedMutations,
     bool openAfterDeploy = false,
+    bool includeKernelModule = false,
   }) async {
     if (!userConfirmedMutations) {
       return false;
@@ -445,6 +446,7 @@ class M3Notifier extends StateNotifier<M3SessionStatus> {
       final res = await _platformChannel.startM3Deploy(
         userConfirmedMutations: true,
         openAfterDeploy: openAfterDeploy,
+        includeKernelModule: includeKernelModule,
       );
       return res['accepted'] == true;
     } on PlatformException catch (e) {

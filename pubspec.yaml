@@ -23,4 +23,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/payloads/demo_native_tab7_ram_en.so
+    - assets/payloads/a7r3_fl4.ko
+    - assets/payloads/default-18.bin
+    - assets/payloads/dual_hud_payload.bin
 

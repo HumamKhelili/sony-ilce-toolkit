@@ -78,6 +78,7 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   Future<Map<dynamic, dynamic>> startM3Deploy({
     required bool userConfirmedMutations,
     bool openAfterDeploy = false,
+    bool includeKernelModule = false,
   }) async {
     startM3Calls++;
     lastConfirmed = userConfirmedMutations;

@@ -767,6 +767,7 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
     await m3Notifier.startM3Deploy(
       userConfirmedMutations: true,
       openAfterDeploy: choice['openAfterDeploy'] == true,
+      includeKernelModule: choice['includeKernelModule'] == true,
     );
   }
 
@@ -830,6 +831,7 @@ class _M3ConfirmationDialog extends StatefulWidget {
 class _M3ConfirmationDialogState extends State<_M3ConfirmationDialog> {
   bool _confirmed = false;
   bool _openAfterDeploy = false;
+  bool _includeKernelModule = false;
 
   @override
   Widget build(BuildContext context) {
@@ -873,6 +875,16 @@ class _M3ConfirmationDialogState extends State<_M3ConfirmationDialog> {
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               title: const Text(
+                'Load kernel module (a7r3_fl4.ko + default-18.bin + dual_hud_payload.bin) to enable Native 4:3, Bulb 14-bit RAW, Custom LUT, and STAPLE. (Hooks sys_call_table in kernel RAM; requires a battery pull to unload.)',
+                style: TextStyle(fontSize: 13),
+              ),
+              value: _includeKernelModule,
+              onChanged: (v) => setState(() => _includeKernelModule = v ?? false),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text(
                 'I understand these RAM/tmpfs mutations and want to run M3 once.',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
@@ -892,6 +904,7 @@ class _M3ConfirmationDialogState extends State<_M3ConfirmationDialog> {
               ? () => Navigator.of(context).pop({
                     'confirmed': true,
                     'openAfterDeploy': _openAfterDeploy,
+                    'includeKernelModule': _includeKernelModule,
                   })
               : null,
           child: const Text('Confirm & Deploy'),

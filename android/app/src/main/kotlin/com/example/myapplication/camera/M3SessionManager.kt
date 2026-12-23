@@ -66,6 +66,7 @@ class M3SessionManager(
         private val PRE_PTRACE_STATES = setOf(
             M3State.VALIDATING_LOCAL_SO,
             M3State.PREPARING_TMPBT,
+            M3State.LOADING_KERNEL_MODULE,
             M3State.VERIFYING_TARGET_PROCESS,
             M3State.UPLOADING_HELPERS,
             M3State.UPLOADING_PAYLOAD,
@@ -384,6 +385,7 @@ class M3SessionManager(
     private fun stageMessage(stage: M3State): String = when (stage) {
         M3State.VALIDATING_LOCAL_SO -> "Validating bundled ARM32 RAM payload..."
         M3State.PREPARING_TMPBT -> "Applying wake lock and preparing /tmp_bt tmpfs (16M)..."
+        M3State.LOADING_KERNEL_MODULE -> "Uploading LUT bundle and loading kernel module (a7r3_fl4.ko)..."
         M3State.VERIFYING_TARGET_PROCESS -> "Verifying im.elf PID, libs, and addon slot..."
         M3State.UPLOADING_HELPERS -> "Uploading patched ARM32 helper ELFs..."
         M3State.UPLOADING_PAYLOAD -> "Uploading RAM addon payload to /tmp_bt..."

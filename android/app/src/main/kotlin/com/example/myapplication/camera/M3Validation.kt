@@ -14,6 +14,7 @@ enum class M3State {
     AWAITING_CONFIRMATION,
     VALIDATING_LOCAL_SO,
     PREPARING_TMPBT,
+    LOADING_KERNEL_MODULE,
     VERIFYING_TARGET_PROCESS,
     UPLOADING_HELPERS,
     UPLOADING_PAYLOAD,
@@ -59,6 +60,16 @@ object M3Validation {
     const val EXPECTED_PAYLOAD_SIZE_BYTES = 469500
     const val EXPECTED_PAYLOAD_SHA256 =
         "5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A"
+
+    const val EXPECTED_KMOD_SIZE_BYTES = 40_800
+    const val EXPECTED_KMOD_SHA256 = "BBEB36891131F3C6E727CBEAAF07AED9DB117C036F47CE2AA290DF5C92D08CF2"
+    const val EXPECTED_KMOD_VERMAGIC = "3.0.27_nl-rt106+ SMP preempt mod_unload ARMv7"
+
+    const val EXPECTED_LOOKS_SIZE_BYTES = 38_832
+    const val EXPECTED_LOOKS_SHA256 = "10324993F97FBACF9772739EB8AFB8AC84BBD7F244BB5510AC8B588D3D13484F"
+
+    const val EXPECTED_DUAL_HUD_SIZE_BYTES = 2392
+    const val EXPECTED_DUAL_HUD_SHA256 = "9F3218D5231A5B78FA5CFB8976DB480B2527E5E919CF2D6AE4AE13B064EC4BC1"
 
     const val DEFAULT_IM_PID = 158
     const val MIN_IM_PID = 10
@@ -524,5 +535,149 @@ object M3Validation {
             out[i * 2 + 1] = hex[v and 0x0F]
         }
         return String(out)
+    }
+
+    fun sha256Hex(bytes: ByteArray): String = sha256HexUpper(bytes)
+
+    fun containsBytes(haystack: ByteArray, needle: ByteArray): Boolean {
+        if (needle.isEmpty()) return true
+        if (needle.size > haystack.size) return false
+        for (i in 0..haystack.size - needle.size) {
+            var found = true
+            for (j in needle.indices) {
+                if (haystack[i + j] != needle[j]) {
+                    found = false
+                    break
+                }
+            }
+            if (found) return true
+        }
+        return false
+    }
+
+    fun validateArm32KmodElf(
+        bytes: ByteArray,
+        expectedSizeBytes: Int? = EXPECTED_KMOD_SIZE_BYTES,
+        expectedSha256Hex: String? = EXPECTED_KMOD_SHA256,
+        requiredVermagic: String? = EXPECTED_KMOD_VERMAGIC,
+    ) {
+        if (bytes.size < 52) {
+            throw M3ValidationException("INVALID_KMOD_ELF", "Kernel module too short (${bytes.size} bytes)")
+        }
+        if (bytes[0] != 0x7F.toByte() || bytes[1] != 'E'.code.toByte() ||
+            bytes[2] != 'L'.code.toByte() || bytes[3] != 'F'.code.toByte()
+        ) {
+            throw M3ValidationException("INVALID_KMOD_ELF", "Kernel module missing ELF magic")
+        }
+        if (bytes[4] != 1.toByte() || bytes[5] != 1.toByte()) {
+            throw M3ValidationException("INVALID_KMOD_ELF", "Expected ELF32 little-endian kernel module")
+        }
+        val eType = readUint16Le(bytes, 16)
+        val eMachine = readUint16Le(bytes, 18)
+        if (eType != 1 || eMachine != 40) {
+            throw M3ValidationException(
+                "INVALID_KMOD_ELF",
+                "Expected ARM32 ET_REL (.ko), got e_type=$eType, e_machine=$eMachine",
+            )
+        }
+        if (expectedSizeBytes != null && bytes.size != expectedSizeBytes) {
+            throw M3ValidationException(
+                "KMOD_SIZE_MISMATCH",
+                "Expected $expectedSizeBytes bytes, got ${bytes.size}",
+            )
+        }
+        if (expectedSha256Hex != null) {
+            val actual = sha256Hex(bytes)
+            if (!actual.equals(expectedSha256Hex, ignoreCase = true)) {
+                throw M3ValidationException("KMOD_HASH_MISMATCH", "SHA-256 mismatch: $actual")
+            }
+        }
+        if (requiredVermagic != null) {
+            val needle = requiredVermagic.toByteArray(Charsets.US_ASCII)
+            if (!containsBytes(bytes, needle)) {
+                throw M3ValidationException("KMOD_VERMAGIC_MISMATCH", "Missing expected vermagic: $requiredVermagic")
+            }
+        }
+    }
+
+    fun validateLutBundle(
+        bytes: ByteArray,
+        expectedSizeBytes: Int? = EXPECTED_LOOKS_SIZE_BYTES,
+        expectedSha256Hex: String? = EXPECTED_LOOKS_SHA256,
+    ): Pair<String, String> { // (remotePath, stalePath)
+        if (bytes.size < 8) {
+            throw M3ValidationException("INVALID_LUT_BUNDLE", "LUT bundle too short (${bytes.size} bytes)")
+        }
+        val magic = String(bytes, 0, 8, Charsets.US_ASCII)
+        val paths = when {
+            magic == "ZVLOOK01" && bytes.size in 24..52_000 ->
+                "/tmp_bt/a7r3_looks.bin" to "/tmp_bt/a7r3_looks.zplook"
+            magic == "ZPLOOK01" && bytes.size in 28..172_032 ->
+                "/tmp_bt/a7r3_looks.zplook" to "/tmp_bt/a7r3_looks.bin"
+            else -> throw M3ValidationException("INVALID_LUT_BUNDLE", "Invalid LUT bundle magic/size: $magic (${bytes.size} B)")
+        }
+        if (expectedSizeBytes != null && bytes.size != expectedSizeBytes) {
+            throw M3ValidationException("LUT_SIZE_MISMATCH", "Expected $expectedSizeBytes bytes, got ${bytes.size}")
+        }
+        if (expectedSha256Hex != null) {
+            val actual = sha256Hex(bytes)
+            if (!actual.equals(expectedSha256Hex, ignoreCase = true)) {
+                throw M3ValidationException("LUT_HASH_MISMATCH", "SHA-256 mismatch: $actual")
+            }
+        }
+        return paths
+    }
+
+    fun isModuleLoaded(procModules: String, moduleName: String): Boolean =
+        procModules.lineSequence().any { it.startsWith("$moduleName ") }
+
+    fun validateDualHudPayload(
+        bytes: ByteArray,
+        expectedSizeBytes: Int? = EXPECTED_DUAL_HUD_SIZE_BYTES,
+        expectedSha256Hex: String? = EXPECTED_DUAL_HUD_SHA256,
+    ) {
+        if (expectedSizeBytes != null && bytes.size != expectedSizeBytes) {
+            throw M3ValidationException(
+                "DUAL_HUD_SIZE_MISMATCH",
+                "Expected $expectedSizeBytes bytes, got ${bytes.size}",
+            )
+        }
+        if (bytes.size < 12) {
+            throw M3ValidationException("INVALID_DUAL_HUD", "Dual HUD payload too short (${bytes.size} bytes)")
+        }
+        val magic = readUint32Le(bytes, 0)
+        val plen = readUint32Le(bytes, 4)
+        val csum = readUint32Le(bytes, 8)
+        if (magic != 0x44554844L) {
+            throw M3ValidationException(
+                "INVALID_DUAL_HUD_MAGIC",
+                "Expected DHUD magic (0x44554844), got 0x${magic.toString(16)}",
+            )
+        }
+        val expectedPlen = (bytes.size - 12).toLong()
+        if (plen != expectedPlen) {
+            throw M3ValidationException(
+                "INVALID_DUAL_HUD_PLEN",
+                "Expected plen $expectedPlen, got $plen",
+            )
+        }
+        var hash: Long = 2166136261L
+        val prime: Long = 16777619L
+        for (i in 12 until bytes.size) {
+            hash = hash xor (bytes[i].toLong() and 0xFFL)
+            hash = (hash * prime) and 0xFFFFFFFFL
+        }
+        if (hash != csum) {
+            throw M3ValidationException(
+                "DUAL_HUD_CSUM_MISMATCH",
+                "FNV-1a checksum mismatch: expected 0x${csum.toString(16)}, got 0x${hash.toString(16)}",
+            )
+        }
+        if (expectedSha256Hex != null) {
+            val actual = sha256Hex(bytes)
+            if (!actual.equals(expectedSha256Hex, ignoreCase = true)) {
+                throw M3ValidationException("DUAL_HUD_HASH_MISMATCH", "SHA-256 mismatch: $actual")
+            }
+        }
     }
 }

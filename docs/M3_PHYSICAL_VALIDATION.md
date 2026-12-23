@@ -1,5 +1,6 @@
-# M3 Physical Validation Report — Sony ILCE-7RM3
+# M3 & M3.5 Physical Validation Report — Sony ILCE-7RM3
 
+* **M3.5 Update:** A full deployment (including `a7r3_fl4.ko`, `default-18.bin`, and `dual_hud_payload.bin`) went successful using the latest release APK (`SONYILCE.apk`, size `17,467,952` bytes, SHA-256 `C0C822D5893AB79C44DCF92537A44BA38D08469521A1F1B7C57186037EB6B60D`) today at 15:29 GMT+1.
 * **Date:** 2026-12-23 (`10:09:35`–`10:13` CET)
 * **Status:** **PASSED (Userspace Pure-RAM v1)** — English `Extension Menu` rendered live on camera rear LCD directly from Android USB OTG with zero Python or PC in the loop.
 * **Branch / Base Commit:** `feat/m3-pr5-ui-channel` @ `460ef10938478927f66e24648c2b5f0a93c38158` + the 8 runtime/test files committed immediately alongside this report (16 KiB bulk chunking, `df` unavailable fallback, `CameraEventChannel` stream caching, `usbDeviceAttached`/`usbDeviceDetached` refresh, and `M2TRACE` logging).

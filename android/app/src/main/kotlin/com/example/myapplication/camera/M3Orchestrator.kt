@@ -43,6 +43,14 @@ data class M3DeployConfig(
     val userConfirmedMutations: Boolean = false,
     val openAfterDeploy: Boolean = false,
     val verifyMd5: Boolean = true,
+    val includeKernelModule: Boolean = false,
+    val kmodBytes: ByteArray? = null,
+    val kmodExpectedSizeBytes: Int? = M3Validation.EXPECTED_KMOD_SIZE_BYTES,
+    val kmodExpectedSha256Hex: String? = M3Validation.EXPECTED_KMOD_SHA256,
+    val looksBytes: ByteArray? = null,
+    val looksExpectedSizeBytes: Int? = M3Validation.EXPECTED_LOOKS_SIZE_BYTES,
+    val looksExpectedSha256Hex: String? = M3Validation.EXPECTED_LOOKS_SHA256,
+    val dualHudBytes: ByteArray? = null,
 )
 
 sealed class M3DeployResult {
@@ -159,6 +167,25 @@ class M3Orchestrator(
                     "Payload size ${soBytes.size} exceeds single-frame limit ${M3Validation.MAX_SENSER_FRAME_BYTES}",
                 )
             }
+            if (config.includeKernelModule) {
+                val kmod = config.kmodBytes
+                    ?: throw M3ValidationException("MISSING_KMOD", "Kernel module payload missing")
+                M3Validation.validateArm32KmodElf(
+                    bytes = kmod,
+                    expectedSizeBytes = config.kmodExpectedSizeBytes,
+                    expectedSha256Hex = config.kmodExpectedSha256Hex,
+                )
+                if (config.looksBytes != null) {
+                    M3Validation.validateLutBundle(
+                        bytes = config.looksBytes,
+                        expectedSizeBytes = config.looksExpectedSizeBytes,
+                        expectedSha256Hex = config.looksExpectedSha256Hex,
+                    )
+                }
+                if (config.dualHudBytes != null) {
+                    M3Validation.validateDualHudPayload(config.dualHudBytes)
+                }
+            }
 
             transition(M3State.PREPARING_TMPBT, checkBefore = true)
             try {
@@ -194,8 +221,12 @@ class M3Orchestrator(
                 "df -k /tmp_bt 2>&1 || /bin/busybox df -k /tmp_bt 2>&1 || true",
                 config.helperTimeoutMs,
             )
+            val totalTmpbtPayloadBytes = soBytes.size + (if (config.includeKernelModule) {
+                (config.kmodBytes?.size ?: 0) + (config.looksBytes?.size ?: 0) + (config.dualHudBytes?.size ?: 0)
+            } else 0)
+
             if (M3Validation.isDfUnavailable(dfOut)) {
-                val capKb = M3Validation.verifyTmpfsMountAndCapacity(mountsAfter, soBytes.size)
+                val capKb = M3Validation.verifyTmpfsMountAndCapacity(mountsAfter, totalTmpbtPayloadBytes)
                 val dfErr = dfOut.trim().replace('\n', ' ')
                 warnings.add(
                     if (capKb != null) {
@@ -205,7 +236,50 @@ class M3Orchestrator(
                     },
                 )
             } else {
-                M3Validation.verifyTmpbtReady(mountsAfter, dfOut, soBytes.size)
+                M3Validation.verifyTmpbtReady(mountsAfter, dfOut, totalTmpbtPayloadBytes)
+            }
+
+            if (config.includeKernelModule) {
+                transition(M3State.LOADING_KERNEL_MODULE, checkBefore = true)
+                if (config.looksBytes != null) {
+                    val (remotePath, stalePath) = M3Validation.validateLutBundle(
+                        bytes = config.looksBytes,
+                        expectedSizeBytes = config.looksExpectedSizeBytes,
+                        expectedSha256Hex = config.looksExpectedSha256Hex,
+                    )
+                    transport.shellCommand("rm -f $stalePath", config.helperTimeoutMs)
+                    uploadViaSenser(transport, remotePath, config.looksBytes, executable = false, config = config)
+                }
+                if (config.dualHudBytes != null) {
+                    uploadViaSenser(transport, "/tmp_bt/dual_hud_payload.bin", config.dualHudBytes, executable = false, config = config)
+                }
+
+                val mods = transport.shellCommand("/bin/busybox cat /proc/modules 2>/dev/null || true", config.helperTimeoutMs)
+                if (!M3Validation.isModuleLoaded(mods, "a7r3_fl4")) {
+                    val kmodBytes = config.kmodBytes
+                        ?: throw M3ValidationException("MISSING_KMOD", "Kernel module payload missing")
+                    uploadViaSenser(transport, "/tmp_bt/a7r3_fl4.ko", kmodBytes, executable = false, config = config)
+
+                    val insmodCmd =
+                        "INSMOD=/sbin/insmod; [ -x \"\$INSMOD\" ] || INSMOD=insmod; " +
+                        "\$INSMOD /tmp_bt/a7r3_fl4.ko 2>&1; echo INSMOD_RC_\$?; " +
+                        "/bin/busybox grep -q '^a7r3_fl4 ' /proc/modules && echo MOD_OK || echo MOD_NO"
+                    val insmodOut = transport.shellCommand(insmodCmd, 20_000L)
+                    if (!insmodOut.contains("INSMOD_RC_0") || !insmodOut.contains("MOD_OK")) {
+                        throw M3ValidationException("INSMOD_FAILED", "insmod /tmp_bt/a7r3_fl4.ko failed:\n$insmodOut")
+                    }
+                    val dmesgOut = try {
+                        transport.shellCommand(
+                            "/bin/busybox dmesg | /bin/busybox grep a7r3_fl4 | /bin/busybox tail -n 10 || true",
+                            config.helperTimeoutMs,
+                        )
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    if (dmesgOut.isNotBlank()) {
+                        warnings.add("dmesg tail: ${dmesgOut.trim()}")
+                    }
+                }
             }
 
             transition(M3State.VERIFYING_TARGET_PROCESS, checkBefore = true)

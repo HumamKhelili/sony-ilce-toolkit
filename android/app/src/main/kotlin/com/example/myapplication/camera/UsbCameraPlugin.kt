@@ -277,6 +277,7 @@ class UsbCameraPlugin(private val context: Context) :
                     val args = call.arguments as? Map<*, *>
                     val confirmed = args?.get("userConfirmedMutations") == true
                     val openAfterDeploy = args?.get("openAfterDeploy") == true
+                    val includeKernelModule = (call.argument<Boolean>("includeKernelModule")) ?: false
                     if (!confirmed) {
                         result.error(
                             "CONFIRMATION_REQUIRED",
@@ -294,9 +295,16 @@ class UsbCameraPlugin(private val context: Context) :
                         return
                     }
                     if (!acquireUsbOperationSlot(result)) return
+                    val kmodBytes = if (includeKernelModule) loadBundledAssetBytes("assets/payloads/a7r3_fl4.ko") else null
+                    val looksBytes = if (includeKernelModule) loadBundledAssetBytes("assets/payloads/default-18.bin") else null
+                    val dualHudBytes = if (includeKernelModule) loadBundledAssetBytes("assets/payloads/dual_hud_payload.bin") else null
                     val config = M3DeployConfig(
                         userConfirmedMutations = true,
                         openAfterDeploy = openAfterDeploy,
+                        includeKernelModule = includeKernelModule,
+                        kmodBytes = kmodBytes,
+                        looksBytes = looksBytes,
+                        dualHudBytes = dualHudBytes,
                     )
                     submitUsbTask(
                         result = result,
@@ -472,6 +480,12 @@ class UsbCameraPlugin(private val context: Context) :
     private fun loadBundledM3PayloadBytes(): ByteArray {
         val assetKey = FlutterInjector.instance().flutterLoader()
             .getLookupKeyForAsset("assets/payloads/demo_native_tab7_ram_en.so")
+        return context.assets.open(assetKey).use { it.readBytes() }
+    }
+
+    private fun loadBundledAssetBytes(relativePath: String): ByteArray {
+        val assetKey = FlutterInjector.instance().flutterLoader()
+            .getLookupKeyForAsset(relativePath)
         return context.assets.open(assetKey).use { it.readBytes() }
     }
 

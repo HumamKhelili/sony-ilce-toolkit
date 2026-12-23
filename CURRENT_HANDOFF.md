@@ -2,6 +2,7 @@
 
 ## 1. Current Status & Commit Anchors
 - **Git Branch:** `main`
+- **M3.5 Release APK:** `SONYILCE.apk` (Size: `17,467,952` bytes, SHA-256: `C0C822D5893AB79C44DCF92537A44BA38D08469521A1F1B7C57186037EB6B60D`) — Full deployment including `a7r3_fl4.ko`, `default-18.bin`, and `dual_hud_payload.bin` verified successfully today at 15:29 GMT+1.
 - **M1 Baseline Commit SHA:** `80ff40c93e025ff1cfa79036949ae5a15a9509ab`
 - **Pre-M2 Scan-Fix Commit SHA (Commit 1):** `97de2a6` (`fix(camera): emit state update on device scan completion`)
 - **Untracked Working Tree Files:** `.idea/vcs.xml` (ignored for commits)
