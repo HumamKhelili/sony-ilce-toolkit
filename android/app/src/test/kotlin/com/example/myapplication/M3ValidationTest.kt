@@ -294,4 +294,50 @@ class M3ValidationTest {
         assertFalse(M3Validation.verifyMemWriterSuccess("WR_7\n"))
         assertFalse(M3Validation.verifyMemWriterSuccess("WR_01\n"))
     }
+
+    @Test
+    fun dfUnavailableDetectsMissingAppletOnly() {
+        org.junit.Assert.assertTrue(M3Validation.isDfUnavailable("df: applet not found"))
+        org.junit.Assert.assertTrue(M3Validation.isDfUnavailable("sh: df: not found\ndf: applet not found\n"))
+        org.junit.Assert.assertFalse(M3Validation.isDfUnavailable(""))
+        org.junit.Assert.assertFalse(M3Validation.isDfUnavailable("Filesystem 1K-blocks Used Available\nnone 16384 ???"))
+        org.junit.Assert.assertFalse(M3Validation.isDfUnavailable("sh: df: not found\nFilesystem 1K-blocks"))
+    }
+
+    @Test
+    fun verifyTmpfsMountAndCapacityGuardsFlashAndSize() {
+        val ok = M3Validation.verifyTmpfsMountAndCapacity(
+            "none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=16384k 0 0",
+            M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES,
+        )
+        org.junit.Assert.assertEquals(16384, ok)
+
+        val noSize = M3Validation.verifyTmpfsMountAndCapacity(
+            "none /tmp_bt tmpfs rw,relatime 0 0",
+            M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES,
+        )
+        org.junit.Assert.assertNull(noSize)
+
+        var tooSmall = false
+        try {
+            M3Validation.verifyTmpfsMountAndCapacity(
+                "none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0",
+                M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES,
+            )
+        } catch (e: com.example.myapplication.camera.M3ValidationException) {
+            tooSmall = e.code == "TMPBT_INSUFFICIENT_SPACE"
+        }
+        org.junit.Assert.assertTrue("Expected TMPBT_INSUFFICIENT_SPACE for 1024k tmpfs", tooSmall)
+
+        var notTmpfs = false
+        try {
+            M3Validation.verifyTmpfsMountAndCapacity(
+                "/dev/mmcblk0p1 /tmp_bt ext4 rw 0 0",
+                M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES,
+            )
+        } catch (e: com.example.myapplication.camera.M3ValidationException) {
+            notTmpfs = e.code == "TMPBT_NOT_TMPFS"
+        }
+        org.junit.Assert.assertTrue("Expected TMPBT_NOT_TMPFS for ext4", notTmpfs)
+    }
 }

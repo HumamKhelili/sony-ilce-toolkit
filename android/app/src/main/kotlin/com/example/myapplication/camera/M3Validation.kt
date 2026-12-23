@@ -242,6 +242,56 @@ object M3Validation {
         return availKb
     }
 
+    fun isDfUnavailable(dfOutput: String): Boolean {
+        val lines = LINE_SPLIT_REGEX.split(dfOutput.trim()).filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return false
+        val unavailablePattern = Regex(
+            "(applet not found|\\bdf\\s*:\\s*not found\\b|No such file or directory)",
+            RegexOption.IGNORE_CASE,
+        )
+        return lines.all { unavailablePattern.containsMatchIn(it) }
+    }
+
+    /**
+     * Fallback when the camera BusyBox lacks `df` (observed on ILCE-7RM3 fw 3.10:
+     * "df: applet not found"). Keeps the tmpfs guard (flash safety) and verifies
+     * `/proc/mounts` `size=` against tmpbtNeedKb when present so a failed 16M
+     * remount still fails closed. Returns total tmpfs size in KB, or null if absent.
+     */
+    fun verifyTmpfsMountAndCapacity(mountsAfter: String, payloadBytes: Int): Int? {
+        val trimmed = mountsAfter.trim()
+        if (!TMPFS_MOUNT_LINE_REGEX.containsMatchIn(trimmed)) {
+            throw M3ValidationException(
+                "TMPBT_NOT_TMPFS",
+                "/tmp_bt is not mounted as tmpfs after setup: '$trimmed'",
+            )
+        }
+        val tmpbtLine = LINE_SPLIT_REGEX.split(trimmed)
+            .map { it.trim() }
+            .firstOrNull { TMPFS_MOUNT_LINE_REGEX.containsMatchIn(it) }
+            ?: return null
+        val cols = tmpbtLine.split(WHITESPACE_REGEX)
+        if (cols.size < 4) return null
+        val sizeMatch = Regex("(?:^|,)size=(\\d+)([kKmMgG]?)(?:,|$)").find(cols[3]) ?: return null
+        val raw = sizeMatch.groupValues[1].toLongOrNull() ?: return null
+        val unit = sizeMatch.groupValues[2].lowercase(Locale.US)
+        val totalKbLong: Long = when (unit) {
+            "k" -> raw
+            "m" -> if (raw > Long.MAX_VALUE / 1024L) Long.MAX_VALUE else raw * 1024L
+            "g" -> if (raw > Long.MAX_VALUE / (1024L * 1024L)) Long.MAX_VALUE else raw * 1024L * 1024L
+            "" -> raw / 1024L
+            else -> return null
+        }
+        val needKb = tmpbtNeedKb(payloadBytes).toLong()
+        if (totalKbLong < needKb) {
+            throw M3ValidationException(
+                "TMPBT_INSUFFICIENT_SPACE",
+                "/tmp_bt tmpfs total size ${totalKbLong} KB < required ${needKb} KB",
+            )
+        }
+        return totalKbLong.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
     fun parseMapRxBase(mapsText: String, suffix: String): Long? {
         for (rawLine in LINE_SPLIT_REGEX.split(mapsText)) {
             val line = rawLine.trim()

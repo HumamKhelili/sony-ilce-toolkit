@@ -207,7 +207,7 @@ class M2SessionManager(
             if (isCancelled()) return finishCancelled(device)
 
             transport = try {
-                gateway.openTransport(device.deviceId)
+                m2TraceStep("openTransport") { gateway.openTransport(device.deviceId) }
             } catch (e: Exception) {
                 return fail(
                     "ENDPOINT_OPEN_FAILED",
@@ -242,8 +242,8 @@ class M2SessionManager(
                 )
             )
             try {
-                protocol.drainTerminal(count = 2, pauseMs = SenserServiceModeProtocol.TERMINAL_DRAIN_SLEEP_MS)
-                val probeOut = protocol.shellCommand("echo PING", timeoutMs = PING_TIMEOUT_MS).trim()
+                m2TraceStep("probeDrain") { protocol.drainTerminal(count = 2, pauseMs = SenserServiceModeProtocol.TERMINAL_DRAIN_SLEEP_MS) }
+                val probeOut = m2TraceStep("probeEchoPing") { m2TraceStep("verifyEchoPing") { protocol.shellCommand("echo PING", timeoutMs = PING_TIMEOUT_MS).trim() } }
                 if (probeOut.contains("PING")) {
                     terminalAlreadyOpen = true
                     pingOk = true
@@ -268,8 +268,8 @@ class M2SessionManager(
                     )
                 )
                 try {
-                    protocol.startAuth()
-                    protocol.authenticate()
+                    m2TraceStep("startAuth") { protocol.startAuth() }
+                    m2TraceStep("authenticate") { protocol.authenticate() }
                 } catch (e: CancellationException) {
                     return finishCancelled(device, terminalAlreadyOpen, pingOk, pingResponse, partialReport)
                 } catch (e: Exception) {
@@ -295,10 +295,10 @@ class M2SessionManager(
                     )
                 )
                 try {
-                    protocol.setTerminalEnable(true)
+                    m2TraceStep("setTerminalEnable(true)") { protocol.setTerminalEnable(true) }
                     terminalOpenedByUs = true
                     sleeper(SenserServiceModeProtocol.TERMINAL_ENABLE_WAIT_MS)
-                    protocol.drainTerminal(count = 2, pauseMs = 0L)
+                    m2TraceStep("postEnableDrain") { protocol.drainTerminal(count = 2, pauseMs = 0L) }
                 } catch (e: CancellationException) {
                     return finishCancelled(device, terminalAlreadyOpen, pingOk, pingResponse, partialReport)
                 } catch (e: Exception) {
@@ -374,7 +374,7 @@ class M2SessionManager(
             var productInfoModel: String? = null
             var productInfoError: String? = null
             try {
-                val m = protocol.queryProductInfoModel().trim()
+                val m = m2TraceStep("queryProductInfoModel") { protocol.queryProductInfoModel().trim() }
                 if (m.isNotEmpty()) productInfoModel = m
             } catch (e: CancellationException) {
                 throw e
@@ -385,7 +385,7 @@ class M2SessionManager(
             var buildNumber: String? = null
             var versionError: String? = null
             try {
-                val rawVersion = protocol.shellCommand("/bin/busybox cat /version.txt", timeoutMs = PROBE_CMD_TIMEOUT_MS)
+                val rawVersion = m2TraceStep("catVersionTxt") { protocol.shellCommand("/bin/busybox cat /version.txt", timeoutMs = PROBE_CMD_TIMEOUT_MS) }
                 buildNumber = SenserServiceModeProtocol.parseBuildNumberFromVersionTxt(rawVersion)
             } catch (e: CancellationException) {
                 throw e
@@ -466,7 +466,7 @@ class M2SessionManager(
             }
 
             // 3b. Dynamic im.elf PID & identity verification (never hardcoded to 158)
-            val rawPidof = protocol.shellCommand("/bin/busybox pidof im.elf", timeoutMs = PROBE_CMD_TIMEOUT_MS)
+            val rawPidof = m2TraceStep("pidofImElf") { protocol.shellCommand("/bin/busybox pidof im.elf", timeoutMs = PROBE_CMD_TIMEOUT_MS) }
             val imPid = SenserServiceModeProtocol.parseImElfPid(rawPidof)
             val imComm = protocol.shellCommand(
                 "/bin/busybox cat /proc/${imPid.pid}/comm 2>/dev/null || true",
@@ -504,7 +504,7 @@ class M2SessionManager(
             }
 
             // 3c. Read-only /proc/<pid>/maps required firmware libraries check
-            val maps = protocol.shellCommand("cat /proc/${imPid.pid}/maps", timeoutMs = MAPS_CMD_TIMEOUT_MS)
+            val maps = m2TraceStep("catImMaps") { protocol.shellCommand("cat /proc/${imPid.pid}/maps", timeoutMs = MAPS_CMD_TIMEOUT_MS) }
             val libsFound = linkedMapOf<String, String>()
             val libsMissing = mutableListOf<String>()
             for (lib in SenserServiceModeProtocol.REQUIRED_IM_LIBS) {
@@ -611,7 +611,7 @@ class M2SessionManager(
                 sequenceStore.save(activeConnHandle, savedProto.currentSequence())
             }
             try {
-                transport?.release()
+                m2TraceStep("transport.release") { transport?.release() }
             } catch (_: Exception) {
                 // Never propagate release errors or call conn.close().
             }
@@ -669,6 +669,7 @@ class M2SessionManager(
     }
 
     private fun emitState(snapshot: M2SessionSnapshot) {
+        m2Trace("emitState state=${snapshot.state} err=${snapshot.errorCode} msg=${snapshot.message}")
         currentSnapshot = snapshot
         onStateChanged(snapshot)
     }
@@ -701,11 +702,46 @@ class AndroidSenserModeTransport private constructor(
         timeoutMs: Int
     ): Int = connection.controlTransfer(requestType, request, value, index, buffer, length, timeoutMs)
 
-    override fun bulkWriteCommand(data: ByteArray, length: Int, timeoutMs: Int): Int =
-        connection.bulkTransfer(ep0Out, data, length, timeoutMs)
+    override fun bulkWriteCommand(data: ByteArray, length: Int, timeoutMs: Int): Int {
+        require(length in 0..data.size) { "Invalid bulkWriteCommand length=$length for size=${data.size}" }
+        var chunks = 0
+        val sent = writeBulkChunked(
+            length = length,
+            maxChunkBytes = MAX_USBFS_BULK_BYTES,
+            transfer = { offset, chunkLen ->
+                chunks++
+                connection.bulkTransfer(ep0Out, data, offset, chunkLen, timeoutMs)
+            },
+            onChunkError = { offset, chunkLen, ret ->
+                try {
+                    android.util.Log.w(
+                        "M2TRACE",
+                        "bulkWriteCommand failed offset=$offset/$length chunkLen=$chunkLen ret=$ret ep=0x%02X".format(
+                            Locale.US,
+                            ep0Out.address
+                        )
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        )
+        if (length > MAX_USBFS_BULK_BYTES && sent == length) {
+            try {
+                android.util.Log.i(
+                    "M2TRACE",
+                    "bulkWriteCommand ok bytes=$sent/$length chunks=$chunks ep=0x%02X".format(
+                        Locale.US,
+                        ep0Out.address
+                    )
+                )
+            } catch (_: Throwable) {
+            }
+        }
+        return sent
+    }
 
     override fun bulkReadCommand(buffer: ByteArray, length: Int, timeoutMs: Int): Int =
-        connection.bulkTransfer(ep0In, buffer, length, timeoutMs)
+        if (length <= 0) 0 else connection.bulkTransfer(ep0In, buffer, minOf(length, MAX_USBFS_BULK_BYTES), timeoutMs)
 
     override fun clearHaltCommandOut(timeoutMs: Int) {
         connection.controlTransfer(0x02, 0x01, 0, ep0Out.address, null, 0, timeoutMs)
@@ -738,6 +774,34 @@ class AndroidSenserModeTransport private constructor(
     }
 
     companion object {
+        // Linux/Android usbfs USBDEVFS_BULK limit is 16 KiB; aligned with both 512 B HS and 64 B FS MPS.
+        internal const val MAX_USBFS_BULK_BYTES = 16_384
+
+        internal fun writeBulkChunked(
+            length: Int,
+            maxChunkBytes: Int = MAX_USBFS_BULK_BYTES,
+            transfer: (offset: Int, chunkLen: Int) -> Int,
+            onChunkError: (offset: Int, chunkLen: Int, ret: Int) -> Unit = { _, _, _ -> }
+        ): Int {
+            require(length >= 0) { "length must be >= 0, got $length" }
+            require(maxChunkBytes > 0) { "maxChunkBytes must be > 0, got $maxChunkBytes" }
+            var offset = 0
+            while (offset < length) {
+                val chunkLen = minOf(maxChunkBytes, length - offset)
+                val ret = transfer(offset, chunkLen)
+                if (ret <= 0) {
+                    onChunkError(offset, chunkLen, ret)
+                    return if (offset > 0) offset else ret
+                }
+                if (ret > chunkLen) {
+                    onChunkError(offset, chunkLen, ret)
+                    return if (offset > 0) offset else -1
+                }
+                offset += ret
+            }
+            return offset
+        }
+
         private fun readActiveConfigurationId(connection: UsbDeviceConnection): Int? {
             val buf = ByteArray(1)
             val got = connection.controlTransfer(0x80, 0x08, 0, 0, buf, 1, 1000)
@@ -903,5 +967,26 @@ class AndroidM2Gateway(
                 connectionManager.activeDevice?.deviceId == deviceId &&
                 deviceManager.getDeviceById(deviceId) != null
         }
+    }
+}
+
+private fun m2Trace(msg: String) {
+    try {
+        android.util.Log.i("M2TRACE", msg)
+    } catch (_: RuntimeException) {
+        // Safe under plain JVM unit tests.
+    }
+}
+
+private inline fun <T> m2TraceStep(label: String, block: () -> T): T {
+    val t0 = System.currentTimeMillis()
+    m2Trace("START $label")
+    return try {
+        val r = block()
+        m2Trace("END   $label ok (${System.currentTimeMillis() - t0}ms)")
+        r
+    } catch (t: Throwable) {
+        m2Trace("END   $label THROW ${t::class.java.simpleName}: ${t.message} (${System.currentTimeMillis() - t0}ms)")
+        throw t
     }
 }

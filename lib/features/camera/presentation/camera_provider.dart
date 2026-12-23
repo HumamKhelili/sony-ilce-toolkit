@@ -220,7 +220,7 @@ class M1Notifier extends StateNotifier<M1SwitchStatus> {
 
   void _listenEvents() {
     _eventSub = _eventChannel.eventStream.listen(
-      (event) {
+          (event) {
         if (event is! Map) return;
         final eventName = event['event'] as String?;
         if (eventName == 'm1StateChanged') {
@@ -234,7 +234,7 @@ class M1Notifier extends StateNotifier<M1SwitchStatus> {
               productId: next.productId ?? 0x0336,
               fileDescriptor: next.fileDescriptor,
             );
-            _cameraNotifier.listDevices();
+            unawaited(_cameraNotifier.listDevices());
           } else if (next.isNormalUsbModeReady && next.deviceId != null) {
             _cameraNotifier.applyServiceModeConnected(
               deviceId: next.deviceId!,
@@ -243,11 +243,16 @@ class M1Notifier extends StateNotifier<M1SwitchStatus> {
               productId: next.productId ?? 0x0BFF,
               fileDescriptor: next.fileDescriptor,
             );
-            _cameraNotifier.listDevices();
+            unawaited(_cameraNotifier.listDevices());
           }
         } else if (eventName == 'usbConnectionClosed') {
           if (!state.isRunning) {
             _cameraNotifier.applyDisconnected();
+          }
+        } else if (eventName == 'usbDeviceAttached' ||
+            eventName == 'usbDeviceDetached') {
+          if (!state.isRunning) {
+            unawaited(_cameraNotifier.listDevices());
           }
         }
       },

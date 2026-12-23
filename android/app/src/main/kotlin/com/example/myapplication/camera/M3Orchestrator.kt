@@ -190,8 +190,23 @@ class M3Orchestrator(
                 }
             }
             val mountsAfter = transport.shellCommand("/bin/busybox grep ' /tmp_bt ' /proc/mounts", config.helperTimeoutMs)
-            val dfOut = transport.shellCommand("/bin/busybox df -k /tmp_bt", config.helperTimeoutMs)
-            M3Validation.verifyTmpbtReady(mountsAfter, dfOut, soBytes.size)
+            val dfOut = transport.shellCommand(
+                "df -k /tmp_bt 2>&1 || /bin/busybox df -k /tmp_bt 2>&1 || true",
+                config.helperTimeoutMs,
+            )
+            if (M3Validation.isDfUnavailable(dfOut)) {
+                val capKb = M3Validation.verifyTmpfsMountAndCapacity(mountsAfter, soBytes.size)
+                val dfErr = dfOut.trim().replace('\n', ' ')
+                warnings.add(
+                    if (capKb != null) {
+                        "df unavailable on camera ($dfErr); verified tmpfs mount (total ${capKb} KB; free space unverified, matching upstream deploy_ram.py)"
+                    } else {
+                        "df unavailable on camera ($dfErr); verified tmpfs mount only (free space unverified, matching upstream deploy_ram.py)"
+                    },
+                )
+            } else {
+                M3Validation.verifyTmpbtReady(mountsAfter, dfOut, soBytes.size)
+            }
 
             transition(M3State.VERIFYING_TARGET_PROCESS, checkBefore = true)
             val pidofOut = transport.shellCommand("/bin/busybox pidof im.elf", config.helperTimeoutMs)

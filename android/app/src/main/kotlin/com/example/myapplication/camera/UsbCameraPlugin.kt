@@ -123,6 +123,7 @@ class UsbCameraPlugin(private val context: Context) :
      */
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
+            Log.i("M2TRACE", "method=${call.method}")
             when (call.method) {
                 "getPlatformInfo" -> {
                     val info = PlatformInfo.getPlatformInfo()
@@ -326,6 +327,7 @@ class UsbCameraPlugin(private val context: Context) :
     }
 
     private fun acquireUsbOperationSlot(result: MethodChannel.Result): Boolean {
+        Log.i("M2TRACE", "acquireSlot busy=${usbOpBusy.get()} m1=${m1Orchestrator.isOperationRunning()} m2=${m2Initialized && m2SessionManager.isOperationRunning()} m3=${m3Initialized && m3SessionManager.isOperationRunning()}")
         if (m1Orchestrator.isOperationRunning()) {
             result.error("M1_ALREADY_IN_PROGRESS", "An M1 operation is already in progress.", null)
             return false
@@ -352,13 +354,17 @@ class UsbCameraPlugin(private val context: Context) :
         task: () -> Unit
     ) {
         try {
+            Log.i("M2TRACE", "submitUsbTask QUEUE tag=$errorTag")
             m1Executor.execute {
+                Log.i("M2TRACE", "submitUsbTask START tag=$errorTag thread=${Thread.currentThread().name}")
                 try {
                     task()
                 } catch (e: Exception) {
                     Log.e(TAG, "$errorTag: ${e.message}", e)
+                    Log.i("M2TRACE", "submitUsbTask ERROR tag=$errorTag err=${e.message}")
                 } finally {
                     usbOpBusy.set(false)
+                    Log.i("M2TRACE", "submitUsbTask END   tag=$errorTag usbOpBusy=false")
                 }
             }
             result.success(
@@ -376,6 +382,7 @@ class UsbCameraPlugin(private val context: Context) :
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
         this.eventSink = events
         Log.d(TAG, "EventChannel listening started")
+        Log.i("M2TRACE", "EventChannel onListen")
     }
 
     override fun onCancel(arguments: Any?) {
@@ -409,6 +416,7 @@ class UsbCameraPlugin(private val context: Context) :
                     when (action) {
                         UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
                             Log.d(TAG, "USB Device Attached: ${usbDevice.deviceName}")
+                            Log.i("M2TRACE", "USB_ATTACHED ${usbDevice.deviceName} vid=${usbDevice.vendorId} pid=${usbDevice.productId}")
                             m1Orchestrator.onUsbDeviceAttached(
                                 M1UsbDeviceInfo(
                                     deviceId = usbDevice.deviceId,
@@ -422,6 +430,7 @@ class UsbCameraPlugin(private val context: Context) :
 
                         UsbManager.ACTION_USB_DEVICE_DETACHED -> {
                             Log.d(TAG, "USB Device Detached: ${usbDevice.deviceName}")
+                            Log.i("M2TRACE", "USB_DETACHED ${usbDevice.deviceName} vid=${usbDevice.vendorId} pid=${usbDevice.productId}")
                             m1Orchestrator.onUsbDeviceDetached(
                                 vendorId = usbDevice.vendorId,
                                 productId = usbDevice.productId,
@@ -469,6 +478,8 @@ class UsbCameraPlugin(private val context: Context) :
     fun sendEvent(eventType: String, data: Map<String, Any?>) {
         val eventPayload = mutableMapOf<String, Any?>("event" to eventType)
         eventPayload.putAll(data)
+        val errMsgSuffix = if (eventPayload["errorCode"] != null) " msg=${eventPayload["message"]}" else ""
+        Log.i("M2TRACE", "sendEvent event=$eventType sinkNull=${eventSink == null} state=${eventPayload["state"]} err=${eventPayload["errorCode"]}$errMsgSuffix")
         val emit = Runnable {
             try {
                 eventSink?.success(eventPayload)
