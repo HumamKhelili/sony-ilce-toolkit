@@ -93,3 +93,81 @@
   * Suites: `AndroidM3TransportTest` (`5/5`), `AndroidBulkWriteChunkingTest` (`5/5`), `M2SessionManagerTest` (`6/6`), `SenserServiceModeProtocolTest` (`15/15`), `M1OrchestratorTest` (`25/25`), `M3GoldenVectorsTest` (`5/5`), `M3OrchestratorTest` (`14/14`), `M3SessionManagerTest` (`8/8`), `M3ValidationTest` (`14/14`), `SenserAuthTest` (`22/22`)
 * **Flutter Tests:** 00:14 +14: All tests passed!
 * **Flutter Analyze:** `0` errors, `0` warnings, `5` info (5 issues found. (ran in 10.8s))
+
+
+## Physical Validation Run — 2026-12-23 (Full M2 -> M3 -> Post-`M3_LOADED` `StopSenser`)
+
+> **Important:** ADB traces prove this APK was built **without** the Step 2 `force fresh auth` / `opLabel` patch (`PROBING_EXISTING_TERMINAL` + 15.3 s stall and `tag=... execution error` logs are still present). Do **not** cite this run as validation of Step 2.
+
+### Artifact Under Test
+* **File:** `build/app/outputs/flutter-apk/7r3app-arm64-v8a-release.apk`
+* **Exact Size:** 17,417,515 bytes (~16.61 MiB)
+* **SHA-256:** `1565DEE31CD3EE8B2445556FE80C9F4A7DEE272E5582440B993B772F2C90E82F`
+* **Export Timestamp:** 2026-12-23 12:43:03 (local, CET)
+* **App PID (this run):** `29665` (worker thread `pool-3-thread-1`)
+
+### Observed Physical Timeline (ADB `M2TRACE` / `UsbHostManager`)
+| Phase | Start -> End | Duration | Key Evidence / Notes |
+| --- | --- | ---: | --- |
+| **Service Mode Attach & Open (`0x054C:0x0336`)** | `12:50:16.748` -> `12:50:18.434` | `1.686 s` | Log begins at `/dev/bus/usb/001/005` (`vid=1356`, `pid=822` = `0x054C:0x0336`); permission granted (`1.612 s` user prompt), `fd=181`, `SERVICE_MODE_READY`, `usbOpBusy=false`. |
+| **M2 Read-Only Probe (pre-Step-2 code)** | `12:50:26.327` -> `12:50:43.523` | `17.196 s` | `openTransport` 4 ms; `probeDrain` 299 ms + `probeEchoPing`/`verifyEchoPing` **stalled 15,302 ms** (`sent=-1, expected=48`); `startAuth` 12 ms + `authenticate` 21 ms; `setTerminalEnable(true)` 335 ms + ~500 ms settle + `postEnableDrain` 3 ms; `VERIFYING_PING` 18 ms; `queryProductInfoModel` threw `Senser ProductInfo error 128` (3 ms) -> fell back via `/version.txt` (31 ms); `pidofImElf` 104 ms; `catImMaps` 426 ms; `READY` (`ILCE-7RM3`, `im.elf` PID `158`); `transport.release` 0 ms. (~`1.594 s` active time excluding the 15.602 s probe-first overhead.) |
+| **M3 Pure-RAM Deploy (`M3_LOADED`)** | `12:50:57.359` -> `12:50:59.416` | `2.057 s` | Clean progression through `VALIDATING_LOCAL_SO` -> `PREPARING_TMPBT` (117 ms) -> `VERIFYING_TARGET_PROCESS` (784 ms) -> `UPLOADING_HELPERS` (155 ms) -> `UPLOADING_PAYLOAD` (`bulkWriteCommand ok bytes=469540/469540 chunks=29 ep=0x02`) -> `ALLOCATING_STUB_PAGE` (167 ms) -> `WRITING_STUB` (70 ms) -> `FLUSHING_ICACHE` (190 ms) -> `CALLING_DLOPEN` (160 ms) -> `VERIFYING_HANDLE` (14 ms) -> `CLEANING_STUB_PAGE` (175 ms) -> `READING_LOG` (25 ms) -> `M3_LOADED`, `usbOpBusy=false`. Zero retries or errors. |
+| **`StopSenser` After `M3_LOADED`** | `12:51:07.597` -> `12:51:09.058` | `1.461 s` | `StopSenser` control transfer returned `-1` (expected STALL/disconnect); kernel detached `/dev/bus/usb/001/005` (`0x054C:0x0336`) in **9 ms** (`12:51:07.610`); M2 reset to `IDLE`; `UsbConnectionManager` closed `deviceId=1005`; **M3 retained `M3_LOADED`**; kernel re-enumerated `/dev/bus/usb/001/006` as Mass Storage `054c:0bff` (`Sony/ILCE-7RM3/2.00`, serial `<REDACTED>`, class 8/6/80, endpoints `0x81`/`0x02` max 512 B) at `12:51:08.991` (**1.390 s** after `StopSenser`). |
+
+### Unrelated Host Log Noise
+* `12:50:19.769` `W/System.err`: `NoSuchFieldException: mSnapshotBundle` in `android.window.TaskSnapshot` originates from PID `4670` (`com.oplus.basecommon` / ColorOS launcher `OplusTaskThumbnailCacheImpl`), not app PID `29665`.
+
+### Verified vs. Still Unverified After This Log
+* **Physically verified here:**
+  * Post-`M3_LOADED` `StopSenser` recovery cleanly tears down `0x054C:0x0336` and re-enumerates `0x054C:0x0BFF` Mass Storage while keeping M2 `IDLE` and M3 state at `M3_LOADED`.
+  * End-to-end M2 (`ProductInfo` error `128` -> `/version.txt` fallback) -> M3 (`469,540` B wire transfer, `M3_LOADED` in `2.06 s`) -> `StopSenser` sequence completes in one session with `usbOpBusy=false` after each task.
+* **Not proven by this log / still pending:**
+  * **Step 2 (`force fresh auth`, `opLabel`, post-enable `verifyEchoPing` trace):** absent from this APK; requires verifying working tree state, rebuilding, and re-running.
+  * **Cold `0x0BFF -> 0x0336` M1 switch:** log excerpt begins at `0x054C:0x0336` attach (`/dev/bus/usb/001/005`).
+  * **App-side `NORMAL_USB_MODE_READY` & `submitUsbTask END` for `StopSenser`:** log excerpt ends at `USB Device Attached: /dev/bus/usb/001/006`.
+  * **Runtime details not printed in `M2TRACE`:** `dlopen` handle, chosen slot path, `addon.log` tail, M3 retention warning text, and post-unplug camera menu check.
+
+
+## Physical Validation Run — 2026-12-23 13:30 (Cold Single-Session Chain, Step 2 Verified in Logs)
+
+* **Status:** **PASSED (Userspace Pure-RAM M3 v1)** — full cold `0x0BFF -> M1 -> M2 -> M3 -> StopSenser -> 0x0BFF` chain completed in one session with zero retries or errors.
+* **Branch / HEAD at Build:** `0e57ab3` (`0e57ab3a1563bea898b5347988839d2a5eacf02a`) *(log signatures confirm Step 2 `0e57ab3` behavior: no `PROBING_EXISTING_TERMINAL` stall, direct `VERIFYING_PING` post-enable, clean `op=` task labels)*
+* **Verification Scope:** Physical camera run recorded via Android `adb` logcat (`M2TRACE` / `UsbHostManager`). `NotImplementedInjectionService` remains unchanged; M3 v1 excludes kernel modules (`a7r3_fl4.ko`, `default-18.bin`) and dual-HUD payload.
+
+### Artifact Under Test
+* **File Name:** `a7r3app-arm64-v8a-release.apk`
+* **File Path:** `build/app/outputs/flutter-apk/a7r3app-arm64-v8a-release.apk`
+* **Exact Size:** `17,417,515` bytes (`~16.61 MiB`)
+* **SHA-256:** `8578AAE168CCE647199AA39B7F576378906799AB40B725891A2E093BD1567752`
+* **Export Time:** `2026-12-23 13:26:32` (local, CET)
+* **Process / Worker Thread:** app PID `23561`, executor thread `pool-3-thread-1` (tid `24630`)
+
+### Observed Physical Timeline (ADB `M2TRACE` / `UsbHostManager`)
+
+| Phase | Start → End | Duration | Key Evidence / Notes |
+| --- | --- | ---: | --- |
+| **Cold MSC Attach & Open (`0x054C:0x0BFF`)** | `13:30:20.684` → `13:30:28.194` | `7.510 s` | `/dev/bus/usb/001/002` (`vid=1356 pid=3071`, `deviceId=1002`); EventChannel attached at `13:30:25.773` (`getM2Status`, `getM3Status`, `listUsbDevices`); opened `fd=158` in `2 ms`. |
+| **M1 Switch (`0x0BFF` → `0x0336`)** | `13:30:32.181` → `13:30:35.045` | `2.864 s` (`1.016 s` active) | `StartSenser` returned `-1` (expected STALL/transition); kernel removed `001/002` at `13:30:32.477`, M2/M3 emitted `IDLE`, app closed `deviceId=1002`; kernel added `001/003` (`054c:0336`, `Sony USB Device`, config 1 / if 0 / alt 0, class `255/0/0`, bulk `0x81`/`0x02`/`0x83`/`0x04` max `512 B`) at `13:30:33.027` (`550 ms` gap); USB permission prompt (`requestCode=1000`) granted in `1.848 s`; opened `fd=181`, `SERVICE_MODE_READY`, `usbOpBusy=false`. |
+| **M2 Read-Only Probe (Fresh Auth)** | `13:30:41.139` → `13:30:42.803` | `1.664 s` | `openTransport` `2 ms`; `startAuth` `1 ms` + `authenticate` `16 ms`; `setTerminalEnable(true)` `359 ms` + `501 ms` settle + `postEnableDrain` `3 ms`; `verifyEchoPing` `54 ms`; `queryProductInfoModel` threw `Senser ProductInfo error 128` (`3 ms`, expected fallback); `catVersionTxt` `20 ms`; `pidofImElf` `109 ms`; `catImMaps` `479 ms`; `READY (ILCE-7RM3, im.elf PID 158)`; `transport.release` `0 ms`, `usbOpBusy=false`. **No `PROBING_EXISTING_TERMINAL` stall** (`15.532 s` faster than prior `17.196 s` run). |
+| **M3 Pure-RAM Deploy (`M3_LOADED`)** | `13:30:49.620` → `13:30:51.120` | `1.500 s` | `VALIDATING_LOCAL_SO` (`9 ms`) → `PREPARING_TMPBT` (`96 ms`) → `VERIFYING_TARGET_PROCESS` (`584 ms`) → `UPLOADING_HELPERS` (`104 ms`) → `UPLOADING_PAYLOAD` (`199 ms`, `bulkWriteCommand ok bytes=469540/469540 chunks=29 ep=0x02`) → `ALLOCATING_STUB_PAGE` (`82 ms`) → `WRITING_STUB` (`67 ms`) → `FLUSHING_ICACHE` (`63 ms`) → `CALLING_DLOPEN` (`120 ms`) → `VERIFYING_HANDLE` (`13 ms`) → `CLEANING_STUB_PAGE` (`118 ms`) → `READING_LOG` (`37 ms`) → `M3_LOADED`, `usbOpBusy=false`. *(Queue/setup before `VALIDATING_LOCAL_SO`: `8 ms`.)* |
+| **`StopSenser` After `M3_LOADED`** | `13:30:56.520` → `13:30:59.875` | `3.355 s` (`1.570 s` active) | `StopSenser` returned `-1` (expected STALL/disconnect); kernel removed `001/003` (`0x0336`) in `7 ms` (`13:30:56.530`); M2 reset to `IDLE`, **M3 retained `M3_LOADED`**, app closed `deviceId=1003`; kernel re-enumerated `001/004` (`054c:0bff`, `Sony/ILCE-7RM3/2.00/<REDACTED>`, MSC class `8/6/80`, `0x81`/`0x02` max `512 B`) at `13:30:57.761` (`1.231 s` after detach); USB permission prompt (`requestCode=1001`) granted in `1.785 s`; opened `fd=181`; emitted M2 `IDLE`, M3 `M3_LOADED`, M1 `NORMAL_USB_MODE_READY`, `usbOpBusy=false`. |
+
+### Payload Wire Check
+* `bulkWriteCommand ok bytes=469540/469540 chunks=29 ep=0x02`: matches `demo_native_tab7_ram_en.so` (`469,500` B, SHA-256 `5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A`) + `40` B framing (`12` B Senser header + `4` B `FileControlHeader` + `20` B `/tmp_bt/addon_ram.so` + `4` B NUL padding), sent in `29` chunks (`≤16,384` B/chunk).
+
+### Benign / Unrelated Log Noise
+* `13:30:20.686` / `13:30:22.026`: `sinkNull=true` before Flutter subscribed to `EventChannel` at `13:30:25.773` (harmless; Flutter queried initial state immediately on attach).
+* `13:30:36.317` / `13:31:01.172`: duplicate `usbDeviceAttached` + `listUsbDevices` ~`1.3 s` after USB permission grant (benign post-dialog resume).
+* `13:30:22.163`, `13:30:36.428`, `13:31:01.299`: `W System.err: NoSuchFieldException: mSnapshotBundle` in PID `4670` (`com.oplus.basecommon` / ColorOS launcher), unrelated to app PID `23561`.
+* `13:31:36.523`: `AndroidRuntime: VM exiting with result code 0` in unrelated PID `19482`.
+
+### Verified vs. Still Unverified After This Log
+* **Physically verified in this capture:**
+  * Full cold single-session chain (`0x0BFF -> M1 -> M2 -> M3 -> StopSenser -> 0x0BFF`) completing in `5.750 s` active time (`9.383 s` incl. USB prompts).
+  * Step 2 (`0e57ab3`) fixes in the field: fresh-auth M2 (`1.664 s`, no probe-first stall), clean `op=` trace labels, direct post-enable `verifyEchoPing`.
+  * Complete app-side `StopSenser` teardown: `M2 IDLE`, `M3` retains `M3_LOADED`, `M1 NORMAL_USB_MODE_READY`, `usbOpBusy=false`.
+* **Not covered by this logcat excerpt:**
+  * Exact `git rev-parse HEAD` SHA at build time (verify locally before locking `0e57ab3 (0e57ab3a1563bea898b5347988839d2a5eacf02a`).
+  * Camera-side `MENU -> 7th tab` confirmation specific to this `13:30` run *(previously verified on earlier M3 build)*.
+  * Fresh M2 probe after battery pull confirming `/tmp_bt` resets back to `1024k`.
+  * Optional second-slot load (`addon_ram_2.so`).
