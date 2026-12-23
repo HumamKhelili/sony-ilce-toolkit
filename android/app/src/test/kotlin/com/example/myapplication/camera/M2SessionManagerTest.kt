@@ -276,7 +276,6 @@ class M2SessionManagerTest {
         assertEquals(
             listOf(
                 M2State.VALIDATING,
-                M2State.PROBING_EXISTING_TERMINAL,
                 M2State.AUTHENTICATING,
                 M2State.ENABLING_TERMINAL,
                 M2State.VERIFYING_PING,
@@ -306,19 +305,21 @@ class M2SessionManagerTest {
     }
 
     @Test
-    fun probeFirstIdempotentPath_skipsAuthAndEnable() {
+    fun alwaysPerformsFreshAuth_evenWhenTerminalAlreadyOpen() {
         val t = FakeSessionTransport().apply { terminalAlreadyOpen = true }
         val states = mutableListOf<M2State>()
-        val snap = newManager(FakeM2Gateway(t), closeTerminalOnExit = true, states = states).runM2Probe()
+        val snap = newManager(FakeM2Gateway(t), closeTerminalOnExit = false, states = states).runM2Probe()
 
         assertEquals(M2State.READY, snap.state)
-        assertTrue(snap.terminalAlreadyOpen)
-        assertEquals(0, t.authPacketCount)
-        assertTrue(t.termEnableCalls.isEmpty())
+        assertFalse(snap.terminalAlreadyOpen)
+        assertEquals(7, t.authPacketCount)
+        assertEquals(listOf(true), t.termEnableCalls)
         assertEquals(
             listOf(
                 M2State.VALIDATING,
-                M2State.PROBING_EXISTING_TERMINAL,
+                M2State.AUTHENTICATING,
+                M2State.ENABLING_TERMINAL,
+                M2State.VERIFYING_PING,
                 M2State.INSPECTING_CAMERA,
                 M2State.READY
             ),

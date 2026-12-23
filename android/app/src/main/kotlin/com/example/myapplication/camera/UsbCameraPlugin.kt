@@ -227,7 +227,7 @@ class UsbCameraPlugin(private val context: Context) :
                     submitUsbTask(
                         result = result,
                         acceptedState = { m1Orchestrator.getCurrentSnapshot().state.name },
-                        errorTag = "M1 switch execution error"
+                        opLabel = "M1 switch"
                     ) {
                         m1Orchestrator.startM1Switch()
                     }
@@ -238,7 +238,7 @@ class UsbCameraPlugin(private val context: Context) :
                     submitUsbTask(
                         result = result,
                         acceptedState = { m1Orchestrator.getCurrentSnapshot().state.name },
-                        errorTag = "Return to Normal USB Mode execution error"
+                        opLabel = "Return to Normal USB Mode"
                     ) {
                         m1Orchestrator.startReturnToNormalUsbMode()
                     }
@@ -258,7 +258,7 @@ class UsbCameraPlugin(private val context: Context) :
                     submitUsbTask(
                         result = result,
                         acceptedState = { m2SessionManager.getCurrentSnapshot().state.name },
-                        errorTag = "M2 read-only probe execution error"
+                        opLabel = "M2 read-only probe"
                     ) {
                         m2SessionManager.runM2Probe()
                     }
@@ -301,7 +301,7 @@ class UsbCameraPlugin(private val context: Context) :
                     submitUsbTask(
                         result = result,
                         acceptedState = { m3SessionManager.getCurrentSnapshot().state.name },
-                        errorTag = "M3 pure-RAM deploy execution error",
+                        opLabel = "M3 pure-RAM deploy",
                     ) {
                         m3SessionManager.runM3Deploy(config)
                     }
@@ -350,21 +350,21 @@ class UsbCameraPlugin(private val context: Context) :
     private fun submitUsbTask(
         result: MethodChannel.Result,
         acceptedState: () -> String,
-        errorTag: String,
+        opLabel: String,
         task: () -> Unit
     ) {
         try {
-            Log.i("M2TRACE", "submitUsbTask QUEUE tag=$errorTag")
+            Log.i("M2TRACE", "submitUsbTask QUEUE op=$opLabel")
             m1Executor.execute {
-                Log.i("M2TRACE", "submitUsbTask START tag=$errorTag thread=${Thread.currentThread().name}")
+                Log.i("M2TRACE", "submitUsbTask START op=$opLabel thread=${Thread.currentThread().name}")
                 try {
                     task()
                 } catch (e: Exception) {
-                    Log.e(TAG, "$errorTag: ${e.message}", e)
-                    Log.i("M2TRACE", "submitUsbTask ERROR tag=$errorTag err=${e.message}")
+                    Log.e(TAG, "$opLabel execution error: ${e.message}", e)
+                    Log.i("M2TRACE", "submitUsbTask ERROR op=$opLabel err=${e.message}")
                 } finally {
                     usbOpBusy.set(false)
-                    Log.i("M2TRACE", "submitUsbTask END   tag=$errorTag usbOpBusy=false")
+                    Log.i("M2TRACE", "submitUsbTask END   op=$opLabel usbOpBusy=false")
                 }
             }
             result.success(

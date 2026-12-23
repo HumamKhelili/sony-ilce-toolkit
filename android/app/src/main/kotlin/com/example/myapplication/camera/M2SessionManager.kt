@@ -232,33 +232,9 @@ class M2SessionManager(
             }
             protocol = proto
 
-            // 1. Probe-first idempotency (mirrors mobile/termux/m2_deploy.py).
-            emitState(
-                M2SessionSnapshot(
-                    state = M2State.PROBING_EXISTING_TERMINAL,
-                    message = "Probing if Service Mode terminal is already active...",
-                    device = device,
-                    report = partialReport
-                )
-            )
-            try {
-                m2TraceStep("probeDrain") { protocol.drainTerminal(count = 2, pauseMs = SenserServiceModeProtocol.TERMINAL_DRAIN_SLEEP_MS) }
-                val probeOut = m2TraceStep("probeEchoPing") { m2TraceStep("verifyEchoPing") { protocol.shellCommand("echo PING", timeoutMs = PING_TIMEOUT_MS).trim() } }
-                if (probeOut.contains("PING")) {
-                    terminalAlreadyOpen = true
-                    pingOk = true
-                    pingResponse = probeOut
-                }
-            } catch (e: CancellationException) {
-                return finishCancelled(device, terminalAlreadyOpen, pingOk, pingResponse, partialReport)
-            } catch (_: Exception) {
-                // Expected on a fresh 0x0BFF -> 0x0336 transition; fall through to STG4 auth.
-            }
-
-            if (isCancelled()) return finishCancelled(device, terminalAlreadyOpen, pingOk, pingResponse, partialReport)
-
-            // 2. Fresh Service Mode auth + terminal enable if probe did not answer PING.
-            if (!terminalAlreadyOpen) {
+            // 1. Always run fresh Service Mode auth + terminal enable (avoids ~15.4 s usbfs
+            //    bulk write stall observed when probing a closed ep=1 terminal).
+            run {
                 emitState(
                     M2SessionSnapshot(
                         state = M2State.AUTHENTICATING,
@@ -324,7 +300,9 @@ class M2SessionManager(
                     )
                 )
                 val out = try {
-                    protocol.shellCommand("echo PING", timeoutMs = PING_TIMEOUT_MS).trim()
+                    m2TraceStep("verifyEchoPing") {
+                        protocol.shellCommand("echo PING", timeoutMs = PING_TIMEOUT_MS).trim()
+                    }
                 } catch (e: CancellationException) {
                     return finishCancelled(device, terminalAlreadyOpen, pingOk, pingResponse, partialReport)
                 } catch (e: Exception) {

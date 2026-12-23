@@ -109,6 +109,19 @@ class AndroidM3TransportTest {
         private val cmdInQueue = ArrayDeque<Byte>()
         private val termOutBuf = StringBuilder()
         private val termInQueue = ArrayDeque<Byte>()
+        private var authRound = 0
+        private var expectedDigest = ByteArray(0)
+
+        private fun enqueueAuthResponse(ret: Int, payload: ByteArray = ByteArray(512)) {
+            val out = ByteArray(SenserServiceModeProtocol.AUTH_PACKET_SIZE)
+            val hdr = ByteBuffer.allocate(4).order(ByteOrder.BIG_ENDIAN)
+                .putShort((ret.inv() and 0xFFFF).toShort())
+                .putShort(0.toShort())
+                .array()
+            System.arraycopy(hdr, 0, out, 0, 4)
+            System.arraycopy(payload, 0, out, 4, payload.size.coerceAtMost(512))
+            enqueueCmdBytes(out)
+        }
 
         private fun enqueueCmdBytes(bytes: ByteArray) {
             bytes.forEach { cmdInQueue.addLast(it) }
@@ -130,22 +143,63 @@ class AndroidM3TransportTest {
 
         override fun bulkWriteCommand(data: ByteArray, length: Int, timeoutMs: Int): Int {
             val frame = data.copyOf(length)
+            if (frame.size == SenserServiceModeProtocol.AUTH_PACKET_SIZE) {
+                val (cmd, payload) = SenserServiceModeProtocol.unpackAuthPacket(frame)
+                when (cmd) {
+                    1 -> {
+                        val ch = ByteArray(512) { j -> ((j + authRound * 17) and 0xFF).toByte() }
+                        expectedDigest = SenserServiceModeProtocol.computeAuthDigest(authRound, ch, 2)
+                        enqueueAuthResponse(2, ch)
+                    }
+                    3 -> {
+                        val ok = (payload[0].toInt() and 0xFF) == 1 &&
+                            payload.copyOfRange(1, 1 + expectedDigest.size).contentEquals(expectedDigest)
+                        authRound++
+                        enqueueAuthResponse(if (ok) 4 else 99)
+                    }
+                    5 -> enqueueAuthResponse(6, byteArrayOf(1))
+                    else -> throw AssertionError("Unexpected AuthPacket cmd=$cmd")
+                }
+                return length
+            }
+
             capturedCommandWrites.add(frame)
             val hdr = SenserServiceModeProtocol.unpackSenserHeader(frame)
+            val cat = if (frame.size >= 16) {
+                ByteBuffer.wrap(frame, 12, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+            } else {
+                -1
+            }
+            val cmd = if (frame.size >= 16) {
+                ByteBuffer.wrap(frame, 14, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+            } else {
+                -1
+            }
             val replyPayload: ByteArray
             val replyCode: Int
-            if (hdr.pFunc == SenserServiceModeProtocol.PFUNC_PRODUCT_INFO) {
-                val model = "ILCE-7RM3".toByteArray(StandardCharsets.US_ASCII)
-                val bb = ByteBuffer.allocate(9 + model.size).order(ByteOrder.LITTLE_ENDIAN)
-                bb.putInt(0) // plistSize
-                bb.putInt(0)
-                bb.put(model.size.toByte())
-                bb.put(model)
-                replyPayload = bb.array()
-                replyCode = 1
-            } else {
-                replyPayload = ByteArray(0)
-                replyCode = fileControlResponse()
+            when {
+                hdr.pFunc == SenserServiceModeProtocol.PFUNC_PRODUCT_INFO && cat == 0 && cmd == 0x00F1 -> {
+                    replyPayload = ByteArray(0)
+                    replyCode = 1
+                }
+                hdr.pFunc == SenserServiceModeProtocol.PFUNC_ADJUST_CONTROL && cat == 0x0601 && cmd == 0x001F -> {
+                    replyPayload = ByteArray(0)
+                    replyCode = 0
+                }
+                hdr.pFunc == SenserServiceModeProtocol.PFUNC_PRODUCT_INFO && cat == 1 && cmd == 1 -> {
+                    val model = "ILCE-7RM3".toByteArray(StandardCharsets.US_ASCII)
+                    val bb = ByteBuffer.allocate(9 + model.size).order(ByteOrder.LITTLE_ENDIAN)
+                    bb.putInt(0) // plistSize
+                    bb.putInt(0)
+                    bb.put(model.size.toByte())
+                    bb.put(model)
+                    replyPayload = bb.array()
+                    replyCode = 1
+                }
+                else -> {
+                    replyPayload = ByteArray(0)
+                    replyCode = fileControlResponse()
+                }
             }
             val replyHdr = ByteBuffer.allocate(SenserServiceModeProtocol.SENSER_HEADER_SIZE)
                 .order(ByteOrder.LITTLE_ENDIAN)
@@ -361,7 +415,9 @@ class AndroidM3TransportTest {
         }
         var now = 1_000L
 
-        // 1. Run M2SessionManager: echo PING succeeds on ep=1, ProductInfo(1,1) bumps ep=0 seq 1 -> 2.
+        // 1. Run M2SessionManager (always fresh auth): auth keeps seq=1;
+        //    setTerminalEnable(true) sends ProductInfo(0,0x00F1) (1->2) + AdjustControl(0x601,0x001F) (2->3);
+        //    verifyEchoPing runs on ep=1; ProductInfo(1,1) bumps ep=0 seq 3 -> 4.
         val m2 = M2SessionManager(
             gateway = gateway,
             sleeper = {},
@@ -369,27 +425,29 @@ class AndroidM3TransportTest {
             tokenHexGenerator = { "001122334455" },
             sequenceStore = store,
         )
-        m2.runM2Probe()
-        assertEquals(2, store.get(conn1))
+        val m2Snap = m2.runM2Probe()
+        assertNotEquals("M2_AUTH_FAILED", m2Snap.errorCode)
+        assertNotEquals("TERMINAL_ENABLE_FAILED", m2Snap.errorCode)
+        assertEquals(4, store.get(conn1))
         assertEquals(1, rawInstances.last().releaseCount)
 
-        // 2. Open M3 on the same connection handle -> resumes at seq 2.
+        // 2. Open M3 on the same connection handle -> resumes at seq 4.
         val factory = M3TransportFactory(gateway, store, sleeper = {}, clockMs = { now++ })
         val m3a = factory.open()
-        assertEquals(2, m3a.currentSequence())
+        assertEquals(4, m3a.currentSequence())
 
-        // 3. Camera returns responseCode=0; seq MUST still persist as 3.
+        // 3. Camera returns responseCode=0; seq MUST still persist as 5.
         nextReplyCode = 0
         val rc = m3a.sendSenserPacket(SenserFileTransfer.SONY_PFUNC_FILE_CONTROL, byteArrayOf(1, 0, 4, 0, 0x2F, 0, 0, 0))
         assertEquals(0, rc)
-        assertEquals(3, m3a.currentSequence())
-        assertEquals(3, store.get(conn1))
+        assertEquals(5, m3a.currentSequence())
+        assertEquals(5, store.get(conn1))
         m3a.release()
         assertEquals(1, rawInstances.last().releaseCount)
 
-        // 4. Subsequent M3 open on conn1 resumes at seq 3.
+        // 4. Subsequent M3 open on conn1 resumes at seq 5.
         val m3b = factory.open()
-        assertEquals(3, m3b.currentSequence())
+        assertEquals(5, m3b.currentSequence())
         m3b.release()
 
         // 5. Wraparound 0xFFFF -> 0 on conn1.
