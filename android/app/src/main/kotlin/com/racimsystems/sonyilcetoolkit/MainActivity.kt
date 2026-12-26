@@ -1,4 +1,4 @@
-package com.example.myapplication
+package com.racimsystems.sonyilcetoolkit
 
 import android.content.Intent
 import com.example.myapplication.camera.UsbCameraPlugin

@@ -67,10 +67,10 @@ class MainScaffold extends StatelessWidget {
     final location = GoRouterState.of(context).uri.path;
     if (location.startsWith('/dashboard')) return 0;
     if (location.startsWith('/connection')) return 1;
-    if (location.startsWith('/modules')) return 2;
-    if (location.startsWith('/storage')) return 3;
-    if (location.startsWith('/diagnostics')) return 4;
-    if (location.startsWith('/settings')) return 5;
+    // if (location.startsWith('/modules')) return 2;
+    // if (location.startsWith('/storage')) return 3;
+    // if (location.startsWith('/diagnostics')) return 4;
+    // if (location.startsWith('/settings')) return 5;
     return 0;
   }
 
@@ -82,18 +82,18 @@ class MainScaffold extends StatelessWidget {
       case 1:
         context.go('/connection');
         break;
-      case 2:
-        context.go('/modules');
-        break;
-      case 3:
-        context.go('/storage');
-        break;
-      case 4:
-        context.go('/diagnostics');
-        break;
-      case 5:
-        context.go('/settings');
-        break;
+      // case 2:
+      //   context.go('/modules');
+      //   break;
+      // case 3:
+      //   context.go('/storage');
+      //   break;
+      // case 4:
+      //   context.go('/diagnostics');
+      //   break;
+      // case 5:
+      //   context.go('/settings');
+      //   break;
     }
   }
 
@@ -105,10 +105,10 @@ class MainScaffold extends StatelessWidget {
     const destinations = [
       NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Dashboard'),
       NavigationDestination(icon: Icon(Icons.usb_outlined), selectedIcon: Icon(Icons.usb), label: 'Connection'),
-      NavigationDestination(icon: Icon(Icons.extension_outlined), selectedIcon: Icon(Icons.extension), label: 'Modules'),
-      NavigationDestination(icon: Icon(Icons.sd_card_outlined), selectedIcon: Icon(Icons.sd_card), label: 'Storage'),
-      NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Diagnostics'),
-      NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
+      // NavigationDestination(icon: Icon(Icons.extension_outlined), selectedIcon: Icon(Icons.extension), label: 'Modules'),
+      // NavigationDestination(icon: Icon(Icons.sd_card_outlined), selectedIcon: Icon(Icons.sd_card), label: 'Storage'),
+      // NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Diagnostics'),
+      // NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
     ];
 
     if (isWideScreen) {
