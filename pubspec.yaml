@@ -18,6 +18,13 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  image_path: "assets/icon.png"
+  android: "ic_launcher"
+  ios: false
+  min_sdk_android: 21
 
 flutter:
   uses-material-design: true
@@ -26,4 +33,5 @@ flutter:
     - assets/payloads/a7r3_fl4.ko
     - assets/payloads/default-18.bin
     - assets/payloads/dual_hud_payload.bin
+    - assets/icon.png
 
