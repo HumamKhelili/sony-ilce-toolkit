@@ -1,34 +1,75 @@
 # Development Guide & Onboarding
 
 ## Overview
-Welcome to the SonyILCE Toolkit development guide. This document provides setup instructions, project structure guidelines, building workflows, and coding standards for working with Sony Alpha camera integration (ILCE-7RM3) and experimental modules.
+Welcome to the **SonyILCE Toolkit** development guide. This document provides setup instructions, toolchain configuration, building workflows, and coding guidelines for working with the Flutter frontend and native Android USB plugin engine.
 
-## Project Setup
+---
 
-### Prerequisites
-- Android Studio (Koala / Jellyfish or newer recommended)
-- JDK 17 or higher
-- Android SDK Platform 35 / Build-Tools 35.0.1
-- Android Gradle Plugin (AGP) 9.5.3
-- Kotlin 2.2.10
+## Toolchain & Verified Versions
 
-### Building the Project
-Clone the repository and run Gradle build tasks from the project root:
+| Component | Version | Notes |
+| :--- | :--- | :--- |
+| **Flutter SDK** | `3.38.4` (Channel stable) | Dart `3.10.3` |
+| **Android SDK** | `compileSdk 35` / `minSdk 21` | Delegates to Flutter SDK |
+| **Android Gradle Plugin (AGP)** | `8.11.1` | Configured in `android/settings.gradle.kts` |
+| **Kotlin** | `2.2.20` | Native Android plugin language |
+| **Gradle** | `8.14` | Wrapper distribution `gradle-8.14-all.zip` |
+| **Java Compatibility** | JDK 17 | Required for Kotlin 2.2+ & AGP 8.11+ |
+| **Application ID** | `com.racimsystems.sonyilcetoolkit` | Organization: `racimsystems` |
+
+---
+
+## Environment Setup
+
+1. **Install Prerequisites**:
+   - Flutter SDK `3.38.4`
+   - Android Studio (Koala / Ladybug or newer) with Android SDK 35
+   - JDK 17 configured in Android Studio / system environment
+
+2. **Clone & Fetch Dependencies**:
+   ```bash
+   git clone https://github.com/HumamKhelili/sony-ilce-toolkit.git
+   cd sony-ilce-toolkit
+   flutter pub get
+   ```
+
+---
+
+## Building and Testing Workflows
+
+### Flutter Workflows
+Run static code analysis:
 ```bash
-./gradlew assembleDebug
+flutter analyze
 ```
 
-Running unit tests:
+Execute Flutter unit and widget tests:
 ```bash
+flutter test
+```
+
+Generate App Launcher Icons:
+```bash
+flutter pub run flutter_launcher_icons
+```
+
+Export ARM64-v8a Release APK:
+```bash
+flutter build apk --release --target-platform android-arm64
+```
+*Built APK output location:* `build/app/outputs/flutter-apk/app-release.apk`
+
+### Android Native Workflows
+Run full Android JVM unit test suite (119 passing Kotlin unit tests):
+```bash
+cd android
 ./gradlew testDebugUnitTest
 ```
 
 ---
 
 ## Coding Standards & Guidelines
-- **Pure Compose**: Build all UI components using Jetpack Compose with Material 3. Avoid XML layouts.
-- **Edge-to-Edge**: Always enable edge-to-edge display and handle window insets properly in `Scaffold`.
-- **Navigation 3**: Use Jetpack Navigation 3 (`androidx.navigation3`) with `@Serializable` navigation keys.
-- **Coroutines**: Perform asynchronous operations using Kotlin Coroutines and StateFlow.
-- **Accessibility**: Ensure interactive elements meet touch target sizes (48.dp) and include meaningful content descriptions.
-- **Previews**: Include matching `@Preview` functions for all top-level Composables.
+
+- **Flutter / Dart UI**: Write all UI components using declarative Flutter widgets and Material 3 design guidelines. Use Riverpod (`flutter_riverpod`) for state providers and `go_router` for route navigation.
+- **Native Android Plugin**: Implement low-level USB Host API, protocol framing, and payload staging in Kotlin under `android/app/src/main/kotlin/com/example/myapplication/camera/`.
+- **Safety First**: Never perform direct hardware memory mutations or kernel module operations without passing the strict M1/M2/M3 safety checks, atomic locks, and user confirmation dialogs.
