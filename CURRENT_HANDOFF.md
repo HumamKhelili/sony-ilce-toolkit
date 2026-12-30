@@ -1,10 +1,11 @@
 # SonyILCE Toolkit - Current Handoff Document
 
 ## 1. Current Status & Commit Anchors
-- **Active Git Branch:** `feat/a7r3-v3.6.2-support` (code baseline `3edee02`, plan commit `2f16437`)
+- **Active Git Branch:** `feat/a7r3-v3.6.2-support` (latest pulled commit: `6132d46` — uploaded `v3.6.3` `demo_native_tab7_ram.so` & `a7r3_fl4.ko`; prior docs commit: `7ea5e6f`)
 - **Pinned Upstream Reference Release:** `Kevin2651486613/a7r3-ram-extension-menu` **`v3.6.3`** @ `0579468d6981087d11c5e4468d4e129fd9177eb4` (published `2026-12-30T17:21:57Z`; includes PR #38 & PR #39 `I18n phase 4`).
-- **Full Flavor Payload Decision (2026-12-30):** Use upstream `v3.6.3`'s prebuilt `demo_native_tab7_ram.so` (**1,113,712 B**, SHA-256 `0186e5f591df13bed4ce9fbe82b039d9ed372ad414b77ac7939078fce9114f98`) as the **Full** flavor (translations including `USB RAW Out` are already merged; PTP RAW defaults off). Custom **Lite / Video / Photo** flavors (excluding PTP RAW, whose experimental build lib is gitignored upstream) will be built later from `v3.6.3`.
-- **M3.6 Planning & Phase 0 Status:** Plan updated for full `v3.6.3` compatibility (`docs/M3.6_MULTI_PAYLOAD_IMPLEMENTATION_PLAN.md`) and Phase 0 audit completed (`docs/M3.6_PHASE0_FINDINGS.md`). **No production code or asset changes made yet.**
+- **Full Flavor Payload Decision (2026-12-30):** Upstream `v3.6.3` `demo_native_tab7_ram.so` (**1,113,712 B**, SHA-256 `0186e5f591df13bed4ce9fbe82b039d9ed372ad414b77ac7939078fce9114f98`) bundled and declared in `pubspec.yaml` as the **Full** flavor. Custom **Lite / Video / Photo** flavors (excluding PTP RAW) will be built later from `v3.6.3`.
+- **M3.6 Phase 1 Status:** **Completed** — assets verified byte-for-byte against upstream `v3.6.3`, `pubspec.yaml` updated, logged in `docs/M3.6_IMPLEMENTATION_JOURNAL.md`. **Note:** `6132d46` replaced `assets/payloads/a7r3_fl4.ko` in-place (`40,800` B → `51,088` B, SHA-256 `9338ea66...`), so `M3Validation.kt:64-65` temporarily mismatches until **Phase 2** updates Kotlin validation & release-set pairing.
+- **M3.6 Docs:** `docs/M3.6_MULTI_PAYLOAD_IMPLEMENTATION_PLAN.md` | `docs/M3.6_PHASE0_FINDINGS.md` | `docs/M3.6_IMPLEMENTATION_JOURNAL.md`.
 - **M3.5 Release APK (legacy baseline):** `SONYILCE.apk` (Size: `17,467,952` bytes, SHA-256: `C0C822D5893AB79C44DCF92537A44BA38D08469521A1F1B7C57186037EB6B60D`) — Full deployment including old `a7r3_fl4.ko` (`40,800` B), `default-18.bin` (`38,832` B), and `dual_hud_payload.bin` (`2,392` B) verified on hardware previously.
 - **M1 Baseline Commit SHA:** `80ff40c93e025ff1cfa79036949ae5a15a9509ab`
 - **Pre-M2 Scan-Fix Commit SHA (Commit 1):** `97de2a6` (`fix(camera): emit state update on device scan completion`)
