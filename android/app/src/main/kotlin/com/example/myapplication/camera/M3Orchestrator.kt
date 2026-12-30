@@ -44,9 +44,12 @@ data class M3DeployConfig(
     val openAfterDeploy: Boolean = false,
     val verifyMd5: Boolean = true,
     val includeKernelModule: Boolean = false,
+    val payloadId: String = M3PayloadRegistry.DEFAULT_PAYLOAD_ID,
+    val releaseVersion: String? = null,
     val kmodBytes: ByteArray? = null,
     val kmodExpectedSizeBytes: Int? = M3Validation.EXPECTED_KMOD_SIZE_BYTES,
     val kmodExpectedSha256Hex: String? = M3Validation.EXPECTED_KMOD_SHA256,
+    val kmodExpectedVermagic: String? = M3Validation.EXPECTED_KMOD_VERMAGIC,
     val looksBytes: ByteArray? = null,
     val looksExpectedSizeBytes: Int? = M3Validation.EXPECTED_LOOKS_SIZE_BYTES,
     val looksExpectedSha256Hex: String? = M3Validation.EXPECTED_LOOKS_SHA256,
@@ -161,10 +164,10 @@ class M3Orchestrator(
                 expectedSizeBytes = config.expectedSizeBytes,
                 expectedSha256Hex = config.expectedSha256Hex,
             )
-            if (soBytes.size > M3Validation.MAX_SENSER_FRAME_BYTES) {
+            if (soBytes.size > M3Validation.MAX_LOGICAL_UPLOAD_BYTES) {
                 throw M3ValidationException(
                     "SENSER_FRAME_TOO_LARGE",
-                    "Payload size ${soBytes.size} exceeds single-frame limit ${M3Validation.MAX_SENSER_FRAME_BYTES}",
+                    "Payload size ${soBytes.size} exceeds logical upload limit ${M3Validation.MAX_LOGICAL_UPLOAD_BYTES}",
                 )
             }
             if (config.includeKernelModule) {
@@ -174,6 +177,7 @@ class M3Orchestrator(
                     bytes = kmod,
                     expectedSizeBytes = config.kmodExpectedSizeBytes,
                     expectedSha256Hex = config.kmodExpectedSha256Hex,
+                    requiredVermagic = config.kmodExpectedVermagic,
                 )
                 if (config.looksBytes != null) {
                     M3Validation.validateLutBundle(
@@ -603,10 +607,10 @@ class M3Orchestrator(
     ) {
         M3Validation.validateTmpbtPath(remotePath)
         M3Validation.validateTmpbtData(data)
-        if (data.size > M3Validation.MAX_SENSER_FRAME_BYTES) {
+        if (data.size > M3Validation.MAX_LOGICAL_UPLOAD_BYTES) {
             throw M3ValidationException(
                 "SENSER_FRAME_TOO_LARGE",
-                "Upload size ${data.size} exceeds single-frame limit ${M3Validation.MAX_SENSER_FRAME_BYTES}",
+                "Upload size ${data.size} exceeds logical upload limit ${M3Validation.MAX_LOGICAL_UPLOAD_BYTES}",
             )
         }
 
@@ -628,10 +632,10 @@ class M3Orchestrator(
                 data = data,
                 sequence = transport.currentSequence(),
             )
-            if (frame.payload.size > M3Validation.MAX_SENSER_FRAME_BYTES) {
+            if (frame.payload.size > M3Validation.MAX_LOGICAL_FILE_CONTROL_BYTES) {
                 throw M3ValidationException(
                     "SENSER_FRAME_TOO_LARGE",
-                    "Framed FileControl payload ${frame.payload.size} exceeds single-frame limit ${M3Validation.MAX_SENSER_FRAME_BYTES}",
+                    "Framed FileControl payload ${frame.payload.size} exceeds logical upload limit ${M3Validation.MAX_LOGICAL_FILE_CONTROL_BYTES}",
                 )
             }
             val responseCode = transport.sendSenserPacket(

@@ -61,6 +61,7 @@ class M3SessionManager(
         override fun <T> run(action: () -> T): T = action()
     },
     private val onStateChanged: (M3SessionSnapshot) -> Unit = {},
+    private val payloadProviderForConfig: ((M3DeployConfig) -> ByteArray)? = null,
 ) {
     companion object {
         private val PRE_PTRACE_STATES = setOf(
@@ -276,7 +277,10 @@ class M3SessionManager(
         var finalSnapshot: M3SessionSnapshot? = null
         try {
             val transport = transportOpener(::isPrePtraceCancelled)
-            finalSnapshot = when (val res = orchestrator.deploy(transport, payloadProvider, config)) {
+            val resolvedPayloadProvider: () -> ByteArray = {
+                payloadProviderForConfig?.invoke(config) ?: payloadProvider()
+            }
+            finalSnapshot = when (val res = orchestrator.deploy(transport, resolvedPayloadProvider, config)) {
                 is M3DeployResult.Loaded -> M3SessionSnapshot(
                     state = M3State.M3_LOADED,
                     message = "M3 RAM addon loaded in im.elf (PID ${res.pid}). No dlclose until power-cycle.",

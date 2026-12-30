@@ -66,10 +66,10 @@ object SenserFileTransfer {
     ): WriteFrame {
         M3Validation.validateTmpbtPath(remotePath)
         M3Validation.validateTmpbtData(data)
-        if (data.size > SENSER_MAX_SIZE) {
+        if (data.size > M3Validation.MAX_LOGICAL_UPLOAD_BYTES) {
             throw M3ValidationException(
                 "WRITE_SIZE_EXCEEDS_MAX",
-                "Payload size ${data.size} exceeds SENSER_MAX_SIZE ($SENSER_MAX_SIZE)",
+                "Payload size ${data.size} exceeds MAX_LOGICAL_UPLOAD_BYTES (${M3Validation.MAX_LOGICAL_UPLOAD_BYTES})",
             )
         }
         val paddedName = padFilenameLatin1(remotePath)

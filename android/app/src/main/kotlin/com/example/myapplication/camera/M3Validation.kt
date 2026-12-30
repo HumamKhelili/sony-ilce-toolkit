@@ -55,14 +55,21 @@ object M3Validation {
     const val MIN_SO_BYTES = 4096
     const val MAX_SO_BYTES = 4 * 1024 * 1024
     const val MAX_TMPBT_UPLOAD_BYTES = 8 * 1024 * 1024
+    /** Per-chunk Senser wire frame payload limit (0x100000 = 1 MiB). */
     const val MAX_SENSER_FRAME_BYTES = 0x100000
+    /** Bounded logical upload cap for multi-chunk FileControl transfers (separate from MAX_SENSER_FRAME_BYTES and MAX_MMAP_ALLOC_SIZE_BYTES). */
+    const val MAX_LOGICAL_UPLOAD_BYTES = MAX_SO_BYTES
+    /** Bounded logical FileControl payload cap including 4 B header + padded /tmp_bt filename overhead. */
+    const val MAX_LOGICAL_FILE_CONTROL_BYTES = MAX_LOGICAL_UPLOAD_BYTES + 4096
 
+    // Legacy M3 v1 payload baseline constants (prefer M3PayloadRegistry for flavor resolution).
     const val EXPECTED_PAYLOAD_SIZE_BYTES = 469500
     const val EXPECTED_PAYLOAD_SHA256 =
         "5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A"
 
-    const val EXPECTED_KMOD_SIZE_BYTES = 40_800
-    const val EXPECTED_KMOD_SHA256 = "BBEB36891131F3C6E727CBEAAF07AED9DB117C036F47CE2AA290DF5C92D08CF2"
+    // Pinned upstream v3.6.3 kernel module (a7r3_fl4.ko, commit 0579468).
+    const val EXPECTED_KMOD_SIZE_BYTES = 51_088
+    const val EXPECTED_KMOD_SHA256 = "9338EA669D66CE34132180009C6F2B6CC752115624C1BB97AEBC70BC01565513"
     const val EXPECTED_KMOD_VERMAGIC = "3.0.27_nl-rt106+ SMP preempt mod_unload ARMv7"
 
     const val EXPECTED_LOOKS_SIZE_BYTES = 38_832

@@ -30,8 +30,8 @@ class ProtocolM3Transport(
     }
 
     override fun sendSenserPacket(pFunc: Int, payload: ByteArray): Int {
-        require(payload.size <= SenserServiceModeProtocol.SENSER_MAX_SIZE) {
-            "Senser payload ${payload.size} exceeds single-frame limit ${SenserServiceModeProtocol.SENSER_MAX_SIZE}"
+        require(payload.size <= M3Validation.MAX_LOGICAL_FILE_CONTROL_BYTES) {
+            "Senser payload ${payload.size} exceeds logical upload limit ${M3Validation.MAX_LOGICAL_FILE_CONTROL_BYTES}"
         }
         val response = protocol.sendSenserPacket(pFunc, payload)
         // Camera received and replied to currentSeq even when responseCode != 1, so persist now.

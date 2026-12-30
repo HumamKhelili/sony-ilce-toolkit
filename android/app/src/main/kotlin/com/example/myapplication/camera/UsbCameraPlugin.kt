@@ -66,6 +66,10 @@ class UsbCameraPlugin(private val context: Context) :
             onStateChanged = { snapshot ->
                 sendEvent("m3StateChanged", snapshot.toEventMap())
             },
+            payloadProviderForConfig = { config ->
+                val resolved = M3PayloadRegistry.resolve(config.payloadId)
+                loadBundledAssetBytes(resolved.flavor.assetPath)
+            },
         )
     }
 
@@ -278,6 +282,7 @@ class UsbCameraPlugin(private val context: Context) :
                     val confirmed = args?.get("userConfirmedMutations") == true
                     val openAfterDeploy = args?.get("openAfterDeploy") == true
                     val includeKernelModule = (call.argument<Boolean>("includeKernelModule")) ?: false
+                    val payloadId = args?.get("payloadId") as? String
                     if (!confirmed) {
                         result.error(
                             "CONFIRMATION_REQUIRED",
@@ -294,22 +299,47 @@ class UsbCameraPlugin(private val context: Context) :
                         )
                         return
                     }
+                    val resolvedBundle = try {
+                        M3PayloadRegistry.resolve(payloadId)
+                    } catch (e: M3ValidationException) {
+                        result.error(e.code, e.message, null)
+                        return
+                    }
+                    val kmodSpec = if (includeKernelModule) {
+                        try {
+                            M3PayloadRegistry.requireKernelModuleSpec(resolvedBundle)
+                        } catch (e: M3ValidationException) {
+                            result.error(e.code, e.message, null)
+                            return
+                        }
+                    } else null
+                    val lutSpec = if (includeKernelModule) resolvedBundle.releaseSet.lutBundle else null
+                    val dualHudSpec = if (includeKernelModule) resolvedBundle.releaseSet.dualHudPayload else null
                     if (!acquireUsbOperationSlot(result)) return
-                    val kmodBytes = if (includeKernelModule) loadBundledAssetBytes("assets/payloads/a7r3_fl4.ko") else null
-                    val looksBytes = if (includeKernelModule) loadBundledAssetBytes("assets/payloads/default-18.bin") else null
-                    val dualHudBytes = if (includeKernelModule) loadBundledAssetBytes("assets/payloads/dual_hud_payload.bin") else null
+                    val kmodBytes = kmodSpec?.let { loadBundledAssetBytes(it.assetPath) }
+                    val looksBytes = lutSpec?.let { loadBundledAssetBytes(it.assetPath) }
+                    val dualHudBytes = dualHudSpec?.let { loadBundledAssetBytes(it.assetPath) }
                     val config = M3DeployConfig(
+                        payloadId = resolvedBundle.flavor.id,
+                        releaseVersion = resolvedBundle.releaseSet.releaseVersion,
+                        expectedSizeBytes = resolvedBundle.flavor.sizeBytes,
+                        expectedSha256Hex = resolvedBundle.flavor.sha256Hex,
                         userConfirmedMutations = true,
                         openAfterDeploy = openAfterDeploy,
                         includeKernelModule = includeKernelModule,
                         kmodBytes = kmodBytes,
+                        kmodExpectedSizeBytes = kmodSpec?.sizeBytes,
+                        kmodExpectedSha256Hex = kmodSpec?.sha256Hex,
+                        kmodExpectedVermagic = kmodSpec?.vermagic,
                         looksBytes = looksBytes,
+                        looksExpectedSizeBytes = lutSpec?.sizeBytes,
+                        looksExpectedSha256Hex = lutSpec?.sha256Hex,
                         dualHudBytes = dualHudBytes,
                     )
                     submitUsbTask(
                         result = result,
                         acceptedState = { m3SessionManager.getCurrentSnapshot().state.name },
-                        opLabel = "M3 pure-RAM deploy",
+                        opLabel = "M3 pure-RAM deploy (${resolvedBundle.flavor.id})",
                     ) {
                         m3SessionManager.runM3Deploy(config)
                     }
