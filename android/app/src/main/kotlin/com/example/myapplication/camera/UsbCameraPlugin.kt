@@ -353,6 +353,10 @@ class UsbCameraPlugin(private val context: Context) :
                     result.success(m3SessionManager.getCurrentSnapshot().toEventMap())
                 }
 
+                "listM3Payloads" -> {
+                    result.success(M3PayloadRegistry.listCatalogue().map { it.toCatalogueMap() })
+                }
+
                 else -> {
                     result.notImplemented()
                 }
