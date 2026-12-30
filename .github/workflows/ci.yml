@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feat/a7r3-v3.6.2-support
   pull_request:
     branches:
       - main
@@ -45,22 +46,40 @@ jobs:
       - name: Run Flutter tests
         run: flutter test
 
-      - name: Build arm64-v8a release APK
-        run: flutter build apk --release --target-platform android-arm64
+      - name: Set up Gradle 8.14
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
 
       - name: Run Android JVM unit tests
         working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --no-daemon
+        run: gradle :app:testDebugUnitTest --no-daemon
 
       - name: Upload Android JVM test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: android-unit-test-reports
-          path: build/app/test-results/testDebugUnitTest/
+          path: android/app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
+
+      - name: Prepare ephemeral CI signing keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -noprompt -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000
+          fi
+
+      - name: Build arm64-v8a release APK
+        run: flutter build apk --release --target-platform android-arm64
 
       - name: Record APK size and SHA-256
         run: |
