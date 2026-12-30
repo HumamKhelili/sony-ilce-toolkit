@@ -1,8 +1,10 @@
 # SonyILCE Toolkit - Current Handoff Document
 
 ## 1. Current Status & Commit Anchors
-- **Git Branch:** `main`
-- **M3.5 Release APK:** `SONYILCE.apk` (Size: `17,467,952` bytes, SHA-256: `C0C822D5893AB79C44DCF92537A44BA38D08469521A1F1B7C57186037EB6B60D`) — Full deployment including `a7r3_fl4.ko`, `default-18.bin`, and `dual_hud_payload.bin` verified successfully today at 15:29 GMT+1.
+- **Active Git Branch:** `feat/a7r3-v3.6.2-support` (code baseline `3edee02`, plan commit `2f16437`)
+- **Pinned Upstream Reference Release:** `Kevin2651486613/a7r3-ram-extension-menu` **`v3.6.3`** @ `0579468d6981087d11c5e4468d4e129fd9177eb4` (published `2026-12-30T17:21:57Z`; includes PR #38 & PR #39 `I18n phase 4`).
+- **M3.6 Planning & Phase 0 Status:** Plan updated for full `v3.6.3` compatibility (`docs/M3.6_MULTI_PAYLOAD_IMPLEMENTATION_PLAN.md`) and Phase 0 audit completed (`docs/M3.6_PHASE0_FINDINGS.md`). **No production code or asset changes made yet.**
+- **M3.5 Release APK (legacy baseline):** `SONYILCE.apk` (Size: `17,467,952` bytes, SHA-256: `C0C822D5893AB79C44DCF92537A44BA38D08469521A1F1B7C57186037EB6B60D`) — Full deployment including old `a7r3_fl4.ko` (`40,800` B), `default-18.bin` (`38,832` B), and `dual_hud_payload.bin` (`2,392` B) verified on hardware previously.
 - **M1 Baseline Commit SHA:** `80ff40c93e025ff1cfa79036949ae5a15a9509ab`
 - **Pre-M2 Scan-Fix Commit SHA (Commit 1):** `97de2a6` (`fix(camera): emit state update on device scan completion`)
 - **Untracked Working Tree Files:** `.idea/vcs.xml` (ignored for commits)
