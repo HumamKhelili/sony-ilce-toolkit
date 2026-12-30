@@ -45,6 +45,7 @@ data class M3SessionSnapshot(
         "releaseVersion" to releaseVersion,
     )
 }
+
 /**
  * Pure-Kotlin lifecycle manager around M3Orchestrator.
  * Enforces:
@@ -75,6 +76,7 @@ class M3SessionManager(
             M3State.UPLOADING_HELPERS,
             M3State.UPLOADING_PAYLOAD,
         )
+
         private val RUNNING_STATES = PRE_PTRACE_STATES + setOf(
             M3State.ALLOCATING_STUB_PAGE,
             M3State.WRITING_STUB,
@@ -85,6 +87,7 @@ class M3SessionManager(
             M3State.READING_LOG,
         )
     }
+
     private val lock = Object()
     private val cancelRequested = AtomicBoolean(false)
     private var operationActive = false
@@ -93,21 +96,28 @@ class M3SessionManager(
     private var activeOpenAfterDeploy = false
     private var activePayloadId: String? = null
     private var activeReleaseVersion: String? = null
+
     @Volatile
     private var currentSnapshot = M3SessionSnapshot(M3State.IDLE, "Idle")
+
     private val orchestrator = M3Orchestrator(
         templates = templates,
         exclusiveRunner = exclusiveRunner,
         onStateChanged = ::handleOrchestratorStage,
         beforeStage = ::handleBeforeStage,
     )
+
     fun getCurrentSnapshot(): M3SessionSnapshot = currentSnapshot
+
     fun isOperationRunning(): Boolean = synchronized(lock) { operationActive }
+
     val isPoisonedRebootRequired: Boolean
         get() = orchestrator.isPoisonedRebootRequired || currentSnapshot.poisonedRebootRequired
+
     fun isPrePtraceCancelled(): Boolean = synchronized(lock) {
         !ptraceLocked && cancelRequested.get()
     }
+
     fun cancelM3Deploy(): Map<String, Any?> = synchronized(lock) {
         if (!operationActive) {
             return@synchronized mapOf(
@@ -127,6 +137,7 @@ class M3SessionManager(
             "cancelMessage" to "Cancellation requested before ptrace; stopping at next safe boundary.",
         )
     }
+
     fun onUsbDisconnectedOrNormalMode(reason: String) {
         val next = synchronized(lock) {
             if (operationActive) {
@@ -169,6 +180,7 @@ class M3SessionManager(
             onStateChanged(next)
         }
     }
+
     fun runM3Deploy(config: M3DeployConfig): M3SessionSnapshot {
         val preflightFailure = synchronized(lock) {
             if (isPoisonedRebootRequired) {
@@ -186,9 +198,11 @@ class M3SessionManager(
                 currentSnapshot = poisoned
                 return@synchronized poisoned
             }
+
             if (operationActive) {
                 return@synchronized null
             }
+
             if (!config.userConfirmedMutations) {
                 val await = M3SessionSnapshot(
                     state = M3State.AWAITING_CONFIRMATION,
@@ -199,6 +213,7 @@ class M3SessionManager(
                 currentSnapshot = await
                 return@synchronized await
             }
+
             val device = gateway.getActiveDevice()
             if (device == null) {
                 return@synchronized failSnapshot("NO_ACTIVE_DEVICE", "No active USB device connected.")
@@ -219,6 +234,7 @@ class M3SessionManager(
                     deviceId = device.deviceId,
                 )
             }
+
             val m2 = m2StatusProvider()
             if (m2.state != M2State.READY || !m2.pingOk) {
                 return@synchronized failSnapshot(
@@ -244,6 +260,7 @@ class M3SessionManager(
                     deviceId = device.deviceId,
                 )
             }
+
             operationActive = true
             ptraceLocked = false
             cancelRequested.set(false)
@@ -253,13 +270,16 @@ class M3SessionManager(
             activeReleaseVersion = config.releaseVersion
             null
         }
+
         if (preflightFailure != null) {
             onStateChanged(preflightFailure)
             return preflightFailure
         }
+
         if (!isOperationRunning()) {
             return currentSnapshot
         }
+
         val devId = activeDeviceId
         val openAfter = activeOpenAfterDeploy
         val runPayloadId = activePayloadId
@@ -329,10 +349,12 @@ class M3SessionManager(
                 }
             }
         }
+
         val snapshot = finalSnapshot!!
         onStateChanged(snapshot)
         return snapshot
     }
+
     private fun failSnapshot(code: String, message: String, deviceId: Int? = null): M3SessionSnapshot {
         val snap = M3SessionSnapshot(
             state = M3State.FAILED,
@@ -344,6 +366,7 @@ class M3SessionManager(
         currentSnapshot = snap
         return snap
     }
+
     private fun handleBeforeStage(stage: M3State) {
         synchronized(lock) {
             if (stage == M3State.ALLOCATING_STUB_PAGE) {
@@ -356,6 +379,7 @@ class M3SessionManager(
             }
         }
     }
+
     private fun handleOrchestratorStage(stage: M3State) {
         // Terminal snapshots are emitted once with full metadata in runM3Deploy().
         if (stage !in RUNNING_STATES) {
@@ -379,6 +403,7 @@ class M3SessionManager(
         }
         onStateChanged(snap)
     }
+
     private fun stageMessage(stage: M3State): String = when (stage) {
         M3State.VALIDATING_LOCAL_SO -> "Validating bundled ARM32 RAM payload..."
         M3State.PREPARING_TMPBT -> "Applying wake lock and preparing /tmp_bt tmpfs (16M)..."
