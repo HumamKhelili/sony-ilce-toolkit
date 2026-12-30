@@ -79,6 +79,7 @@ class _FakePlatformChannel implements CameraPlatformChannel {
     required bool userConfirmedMutations,
     bool openAfterDeploy = false,
     bool includeKernelModule = false,
+    String? payloadId,
   }) async {
     startM3Calls++;
     lastConfirmed = userConfirmedMutations;
@@ -87,6 +88,9 @@ class _FakePlatformChannel implements CameraPlatformChannel {
     if (err != null) throw err;
     return {'accepted': true, 'state': 'VALIDATING_LOCAL_SO'};
   }
+
+  @override
+  Future<List<Map<dynamic, dynamic>>> listM3Payloads() async => const [];
 
   @override
   Future<Map<dynamic, dynamic>> cancelM3Deploy() async {
