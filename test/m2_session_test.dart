@@ -80,8 +80,12 @@ class _FakePlatformChannel implements CameraPlatformChannel {
     required bool userConfirmedMutations,
     bool openAfterDeploy = false,
     bool includeKernelModule = false,
+    String? payloadId,
   }) async =>
       {'accepted': false};
+
+  @override
+  Future<List<Map<dynamic, dynamic>>> listM3Payloads() async => const [];
 
   @override
   Future<Map<dynamic, dynamic>> cancelM3Deploy() async => {'cancelAccepted': false};
