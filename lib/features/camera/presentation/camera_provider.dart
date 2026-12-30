@@ -9,6 +9,7 @@ import 'package:sony_ilce_toolkit/features/camera/domain/camera_connection_state
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_device.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/camera_firmware.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/m2_session_status.dart';
+import 'package:sony_ilce_toolkit/features/camera/domain/m3_payload_catalog.dart';
 import 'package:sony_ilce_toolkit/features/camera/domain/m3_session_status.dart';
 
 final cameraPlatformChannelProvider = Provider((ref) => CameraPlatformChannel());
@@ -438,15 +439,18 @@ class M3Notifier extends StateNotifier<M3SessionStatus> {
     required bool userConfirmedMutations,
     bool openAfterDeploy = false,
     bool includeKernelModule = false,
+    String? payloadId,
   }) async {
     if (!userConfirmedMutations) {
       return false;
     }
+    final frozenPayloadId = payloadId;
     try {
       final res = await _platformChannel.startM3Deploy(
         userConfirmedMutations: true,
         openAfterDeploy: openAfterDeploy,
         includeKernelModule: includeKernelModule,
+        payloadId: frozenPayloadId,
       );
       return res['accepted'] == true;
     } on PlatformException catch (e) {
@@ -462,6 +466,7 @@ class M3Notifier extends StateNotifier<M3SessionStatus> {
           errorCode: e.code,
           poisonedRebootRequired: poisoned,
           munmapSkipped: poisoned,
+          payloadId: frozenPayloadId,
         );
       }
       return false;
@@ -471,6 +476,7 @@ class M3Notifier extends StateNotifier<M3SessionStatus> {
           state: 'FAILED',
           message: e.toString(),
           errorCode: 'M3_START_ERROR',
+          payloadId: frozenPayloadId,
         );
       }
       return false;
@@ -499,6 +505,68 @@ class M3Notifier extends StateNotifier<M3SessionStatus> {
   }
 }
 
+class M3PayloadSelectionNotifier extends StateNotifier<M3PayloadSelectionState> {
+  final CameraPlatformChannel _platformChannel;
+  final bool Function() _isDeployRunning;
+
+  M3PayloadSelectionNotifier(
+    this._platformChannel, {
+    required bool Function() isDeployRunning,
+  })  : _isDeployRunning = isDeployRunning,
+        super(const M3PayloadSelectionState()) {
+    unawaited(refreshCatalogue());
+  }
+
+  Future<void> refreshCatalogue() async {
+    if (!mounted) return;
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final raw = await _platformChannel.listM3Payloads();
+      final items = raw
+          .map(M3PayloadDescriptor.fromMap)
+          .where((item) => item.id.isNotEmpty)
+          .toList(growable: false);
+      if (!mounted) return;
+      final selectedStillValid = items.any((item) => item.id == state.selectedPayloadId);
+      final nextSelected = selectedStillValid
+          ? state.selectedPayloadId
+          : (items.any((item) => item.id == kM3DefaultPayloadId)
+              ? kM3DefaultPayloadId
+              : (items.isNotEmpty ? items.first.id : state.selectedPayloadId));
+      state = state.copyWith(
+        catalogue: items,
+        selectedPayloadId: nextSelected,
+        isLoading: false,
+        clearError: true,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Failed to load M3 payload catalogue: $e',
+      );
+    }
+  }
+
+  /// Selects a flavor locally without triggering deployment.
+  /// Returns false if a deployment is active or the payloadId is not in the catalogue.
+  bool selectPayload(String payloadId) {
+    if (_isDeployRunning()) {
+      return false;
+    }
+    final normalized = payloadId.trim();
+    if (normalized.isEmpty) {
+      return false;
+    }
+    if (state.catalogue.isNotEmpty &&
+        !state.catalogue.any((item) => item.id == normalized)) {
+      return false;
+    }
+    state = state.copyWith(selectedPayloadId: normalized);
+    return true;
+  }
+}
+
 final m2StatusProvider = StateNotifierProvider<M2Notifier, M2SessionStatus>((ref) {
   final platformChannel = ref.watch(cameraPlatformChannelProvider);
   final eventChannel = ref.watch(cameraEventChannelProvider);
@@ -509,4 +577,13 @@ final m3StatusProvider = StateNotifierProvider<M3Notifier, M3SessionStatus>((ref
   final platformChannel = ref.watch(cameraPlatformChannelProvider);
   final eventChannel = ref.watch(cameraEventChannelProvider);
   return M3Notifier(platformChannel, eventChannel);
+});
+
+final m3PayloadSelectionProvider =
+    StateNotifierProvider<M3PayloadSelectionNotifier, M3PayloadSelectionState>((ref) {
+  final platformChannel = ref.watch(cameraPlatformChannelProvider);
+  return M3PayloadSelectionNotifier(
+    platformChannel,
+    isDeployRunning: () => ref.read(m3StatusProvider).isRunning,
+  );
 });
