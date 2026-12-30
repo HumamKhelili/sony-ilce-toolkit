@@ -315,7 +315,8 @@ class UsbCameraPlugin(private val context: Context) :
                     } else null
                     val lutSpec = if (includeKernelModule) resolvedBundle.releaseSet.lutBundle else null
                     val dualHudSpec = if (includeKernelModule) resolvedBundle.releaseSet.dualHudPayload else null
-                    if (!acquireUsbOperationSlot(result)) return
+                    // Resolve and read all local assets before reserving the shared USB slot.
+                    // Asset I/O can fail; it must never leave usbOpBusy stuck at true.
                     val kmodBytes = kmodSpec?.let { loadBundledAssetBytes(it.assetPath) }
                     val looksBytes = lutSpec?.let { loadBundledAssetBytes(it.assetPath) }
                     val dualHudBytes = dualHudSpec?.let { loadBundledAssetBytes(it.assetPath) }
@@ -336,6 +337,9 @@ class UsbCameraPlugin(private val context: Context) :
                         looksExpectedSha256Hex = lutSpec?.sha256Hex,
                         dualHudBytes = dualHudBytes,
                     )
+                    // From this point onward submitUsbTask owns releasing the slot:
+                    // it clears usbOpBusy on task completion or executor rejection.
+                    if (!acquireUsbOperationSlot(result)) return
                     submitUsbTask(
                         result = result,
                         acceptedState = { m3SessionManager.getCurrentSnapshot().state.name },
