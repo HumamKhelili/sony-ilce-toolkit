@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -13,7 +14,7 @@ on:
 jobs:
   verify-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -25,37 +26,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Flutter 3.38.4
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.4'
           channel: stable
           cache: true
 
-      - name: Verify toolchain versions
-        run: |
-          java -version
-          flutter --version
-
       - name: Install Flutter dependencies
         run: flutter pub get
 
-      - name: Run Flutter static analysis
+      - name: Flutter static analysis
         run: flutter analyze --no-fatal-infos
 
-      - name: Run Flutter tests
+      - name: Flutter tests
         run: flutter test
 
-      - name: Set up Gradle 8.14
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.14'
-
-      - name: Run Android JVM unit tests
+      # Use the committed Gradle wrapper.
+      - name: Android JVM unit tests
         working-directory: android
-        run: gradle :app:testDebugUnitTest --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --no-daemon
 
-      - name: Upload Android JVM test reports
+      - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -63,30 +57,28 @@ jobs:
           path: android/app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
 
-      - name: Prepare ephemeral CI signing keystore
+      - name: Prepare CI signing keystore
         run: |
           mkdir -p "$HOME/.android"
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            keytool -genkeypair -noprompt -v \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000
-          fi
+          keytool -genkeypair -noprompt -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000
 
-      - name: Build arm64-v8a release APK
+      - name: Build arm64 release APK
         run: flutter build apk --release --target-platform android-arm64
 
-      - name: Record APK size and SHA-256
+      - name: Record APK checksum
         run: |
           ls -lh build/app/outputs/flutter-apk/app-release.apk
           sha256sum build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload arm64-v8a APK artifact
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
           name: app-release-arm64
