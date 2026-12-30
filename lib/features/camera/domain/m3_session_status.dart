@@ -32,6 +32,8 @@ class M3SessionStatus {
   final bool munmapSkipped;
   final bool cancelAllowed;
   final bool openAfterDeploy;
+  final String? payloadId;
+  final String? releaseVersion;
 
   const M3SessionStatus({
     this.state = 'IDLE',
@@ -49,11 +51,14 @@ class M3SessionStatus {
     this.munmapSkipped = false,
     this.cancelAllowed = false,
     this.openAfterDeploy = false,
+    this.payloadId,
+    this.releaseVersion,
   });
 
   static const Set<String> _runningStates = {
     'VALIDATING_LOCAL_SO',
     'PREPARING_TMPBT',
+    'LOADING_KERNEL_MODULE',
     'VERIFYING_TARGET_PROCESS',
     'UPLOADING_HELPERS',
     'UPLOADING_PAYLOAD',
@@ -93,6 +98,8 @@ class M3SessionStatus {
       munmapSkipped: map['munmapSkipped'] as bool? ?? false,
       cancelAllowed: map['cancelAllowed'] as bool? ?? false,
       openAfterDeploy: map['openAfterDeploy'] as bool? ?? false,
+      payloadId: map['payloadId'] as String?,
+      releaseVersion: map['releaseVersion'] as String?,
     );
   }
 }
