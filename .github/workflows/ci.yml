@@ -1,4 +1,3 @@
-
 name: CI
 
 on:
@@ -11,10 +10,13 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   verify-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
@@ -42,33 +44,50 @@ jobs:
       - name: Flutter tests
         run: flutter test
 
-      # Use the committed Gradle wrapper.
+      # settings.gradle.kts reads this file before Gradle can configure the project.
+      - name: Configure Flutter SDK for Gradle
+        run: printf 'flutter.sdk=%s\n' "$FLUTTER_ROOT" > android/local.properties
+
+      - name: Install Gradle 8.14
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+
+      # This repository has gradle-wrapper.properties but does not commit the
+      # wrapper scripts or wrapper JAR. Generate them from the pinned Gradle
+      # installation so both the unit tests and flutter build can use ./gradlew.
+      - name: Generate Gradle wrapper
+        working-directory: android
+        run: gradle wrapper --gradle-version 8.14 --distribution-type bin
+
       - name: Android JVM unit tests
         working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon "-Dorg.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -Dfile.encoding=UTF-8"
 
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: android-unit-test-reports
-          path: android/app/build/test-results/testDebugUnitTest/
+          path: |
+            build/app/test-results/testDebugUnitTest/
+            build/app/reports/tests/testDebugUnitTest/
           if-no-files-found: warn
 
       - name: Prepare CI signing keystore
         run: |
           mkdir -p "$HOME/.android"
-          keytool -genkeypair -noprompt -v \
-            -keystore "$HOME/.android/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -dname "CN=Android Debug,O=Android,C=US" \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -noprompt -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000
+          fi
 
       - name: Build arm64 release APK
         run: flutter build apk --release --target-platform android-arm64
