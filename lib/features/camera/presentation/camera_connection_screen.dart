@@ -1666,7 +1666,7 @@ class _DeploymentDisclosureState extends State<_DeploymentDisclosure> {
               ),
               const SizedBox(height: 5),
               Text(
-                '${_formatBytes(descriptor.sizeBytes)} · ${descriptor.validationStatus == 'PHYSICALLY_VALIDATED' ? 'Camera-tested payload' : 'Not camera-tested'}',
+                '${_formatBytes(descriptor.sizeBytes)} · ${descriptor.validationStatus == 'PHYSICALLY_VALIDATED' ? 'Userspace payload camera-tested; KMOD path awaits physical validation' : 'Not camera-tested'}',
               ),
               const SizedBox(height: 14),
               const Text(
