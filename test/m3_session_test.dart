@@ -21,6 +21,14 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   int returnToNormalCalls = 0;
   String? lastPayloadId;
   List<Map<dynamic, dynamic>> payloadCatalogue = _sampleNativeCatalogue();
+  Map<dynamic, dynamic> connectionStatus = {
+    'isConnected': true,
+    'deviceId': 2001,
+    'deviceName': 'Sony Service Mode',
+    'vendorId': 0x054C,
+    'productId': 0x0336,
+    'fileDescriptor': 42,
+  };
   bool? lastConfirmed;
   bool? lastOpenAfterDeploy;
   Object? startM3Error;
@@ -49,14 +57,7 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   Future<bool> isUsbOperationBusy() async => false;
 
   @override
-  Future<Map<dynamic, dynamic>> getConnectionStatus() async => {
-        'isConnected': true,
-        'deviceId': 2001,
-        'deviceName': 'Sony Service Mode',
-        'vendorId': 0x054C,
-        'productId': 0x0336,
-        'fileDescriptor': 42,
-      };
+  Future<Map<dynamic, dynamic>> getConnectionStatus() async => connectionStatus;
 
   @override
   Future<Map<dynamic, dynamic>> getPlatformInfo() async => {};
