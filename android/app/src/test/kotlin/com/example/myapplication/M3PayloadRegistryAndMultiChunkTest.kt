@@ -28,6 +28,7 @@ import com.example.myapplication.camera.SenserSequenceStore
 import com.example.myapplication.camera.SenserServiceModeProtocol
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
