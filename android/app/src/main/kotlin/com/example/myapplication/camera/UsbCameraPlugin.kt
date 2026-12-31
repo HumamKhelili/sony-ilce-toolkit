@@ -517,7 +517,7 @@ class UsbCameraPlugin(private val context: Context) :
 
     private fun loadBundledM3PayloadBytes(): ByteArray {
         val assetKey = FlutterInjector.instance().flutterLoader()
-            .getLookupKeyForAsset("assets/payloads/demo_native_tab7_ram_en.so")
+            .getLookupKeyForAsset("assets/payloads/demo_native_tab7_ram.so")
         return context.assets.open(assetKey).use { it.readBytes() }
     }
 

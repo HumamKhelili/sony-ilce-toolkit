@@ -79,13 +79,11 @@ object M3PayloadRegistry {
     const val RELEASE_LEGACY_310 = "legacy_3_10"
 
     const val PAYLOAD_ID_V363_FULL = "v363_full"
-    const val PAYLOAD_ID_LEGACY_EN = "legacy_en"
 
     /**
-     * Conservative default retained during M3.6 migration until v363_full
-     * passes Phase 6 physical validation on ILCE-7RM3.
+     * Primary default payload for M3 deployment (v3.6.3 Full payload, physically validated on ILCE-7RM3).
      */
-    const val DEFAULT_PAYLOAD_ID = PAYLOAD_ID_LEGACY_EN
+    const val DEFAULT_PAYLOAD_ID = PAYLOAD_ID_V363_FULL
 
     private const val SOURCE_REPO = "Kevin2651486613/a7r3-ram-extension-menu"
 
@@ -102,12 +100,6 @@ object M3PayloadRegistry {
         sha256Hex = "10324993F97FBACF9772739EB8AFB8AC84BBD7F244BB5510AC8B588D3D13484F",
     )
 
-    val LEGACY_DUAL_HUD_SPEC = SupportingAssetSpec(
-        assetPath = "assets/payloads/dual_hud_payload.bin",
-        sizeBytes = 2_392,
-        sha256Hex = "9F3218D5231A5B78FA5CFB8976DB480B2527E5E919CF2D6AE4AE13B064EC4BC1",
-    )
-
     val RELEASE_SETS: Map<String, ReleaseSetSpec> = linkedMapOf(
         RELEASE_V363 to ReleaseSetSpec(
             releaseVersion = RELEASE_V363,
@@ -116,16 +108,6 @@ object M3PayloadRegistry {
             kernelModule = V363_KMOD_SPEC,
             lutBundle = DEFAULT_18_LUT_SPEC,
             dualHudPayload = null, // Runtime extraction policy in upstream v3.6.3
-        ),
-        RELEASE_LEGACY_310 to ReleaseSetSpec(
-            releaseVersion = RELEASE_LEGACY_310,
-            sourceRepository = SOURCE_REPO,
-            sourceCommit = "14108e6af05f4d2362d2b538cb6fdc114e3b24c3",
-            // Old 40,800 B a7r3_fl4.ko was replaced in-place by v3.6.3 (51,088 B) in 6132d46.
-            // Keep null so legacy_en can never be paired with the v3.6.3 kernel module.
-            kernelModule = null,
-            lutBundle = DEFAULT_18_LUT_SPEC,
-            dualHudPayload = LEGACY_DUAL_HUD_SPEC,
         ),
     )
 
@@ -139,23 +121,8 @@ object M3PayloadRegistry {
             sha256Hex = "0186E5F591DF13BED4CE9FBE82B039D9ED372AD414B77AC7939078FCE9114F98",
             buildProfile = "full_upstream_v363",
             features = listOf("upstream_v363_full", "i18n_en_zh", "usb_raw_out_default_off"),
-            description = "Official upstream v3.6.3 prebuilt Full payload (2-chunk Senser transfer; EN/ZH).",
+            description = "Official upstream v3.6.3 prebuilt Full payload (2-chunk Senser transfer; EN/ZH; physically validated on ILCE-7RM3 FW 3.10).",
             transportMode = PayloadTransportMode.MULTI_CHUNK,
-            requiresKernelModule = false,
-            compatibility = "ILCE-7RM3 (FW 3.10)",
-            validationStatus = PayloadValidationStatus.BUNDLED_NOT_CAMERA_TESTED,
-        ),
-        PAYLOAD_ID_LEGACY_EN to PayloadFlavorSpec(
-            id = PAYLOAD_ID_LEGACY_EN,
-            releaseVersion = RELEASE_LEGACY_310,
-            displayName = "Legacy EN (M3 v1)",
-            assetPath = "assets/payloads/demo_native_tab7_ram_en.so",
-            sizeBytes = 469_500,
-            sha256Hex = "5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A",
-            buildProfile = "legacy_en_ram_v1",
-            features = listOf("english_ui", "ram_extension_menu_v1"),
-            description = "Legacy M3 v1 baseline payload (single-chunk; physically validated on ILCE-7RM3 FW 3.10).",
-            transportMode = PayloadTransportMode.SINGLE_CHUNK,
             requiresKernelModule = false,
             compatibility = "ILCE-7RM3 (FW 3.10)",
             validationStatus = PayloadValidationStatus.PHYSICALLY_VALIDATED,

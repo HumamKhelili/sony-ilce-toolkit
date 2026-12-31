@@ -41,8 +41,8 @@ class M3SessionManagerTest {
     }
 
     private fun payloadBytes(): ByteArray = resolveFixture(
-        "../../assets/payloads/demo_native_tab7_ram_en.so",
-        "assets/payloads/demo_native_tab7_ram_en.so",
+        "../../assets/payloads/demo_native_tab7_ram.so",
+        "assets/payloads/demo_native_tab7_ram.so",
     ).readBytes()
 
     private fun readyM2(
