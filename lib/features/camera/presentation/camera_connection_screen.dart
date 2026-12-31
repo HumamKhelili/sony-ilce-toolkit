@@ -1021,7 +1021,7 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
       isError: true,
       detail: _restoreError,
       description:
-          'The deployment may have left the camera process in an uncertain state. Fully power-cycle the camera (remove and reinsert the battery if needed) before attempting another deployment.',
+          'The deployment may have left the camera process in an uncertain state. Fully power-cycle the camera (power off, remove and reinsert the battery), then restart this app before trying again. The safety lock remains active for the lifetime of this app process.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1658,6 +1658,11 @@ class _DeploymentDisclosureState extends State<_DeploymentDisclosure> {
               Text(
                 '${descriptor.displayName} · ${descriptor.releaseVersion}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Payload ID: ${descriptor.id}',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 5),
               Text(
