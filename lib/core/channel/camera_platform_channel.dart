@@ -8,6 +8,14 @@ class CameraPlatformChannel {
     return result?.map((e) => e as Map<dynamic, dynamic>).toList() ?? [];
   }
 
+  Future<bool> requestUsbPermission(int deviceId) async {
+    final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'requestUsbPermission',
+      {'deviceId': deviceId},
+    );
+    return result?['granted'] == true;
+  }
+
   Future<Map<dynamic, dynamic>> openUsbDevice(int deviceId) async {
     final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('openUsbDevice', {'deviceId': deviceId});
     return result ?? {};
