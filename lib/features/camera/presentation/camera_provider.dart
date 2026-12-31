@@ -270,8 +270,9 @@ class M1Notifier extends StateNotifier<M1SwitchStatus> {
         final eventName = event['event'] as String?;
         if (eventName == 'm1StateChanged') {
           final next = M1SwitchStatus.fromMap(event);
-          state = next;
           if (next.isServiceModeReady && next.deviceId != null) {
+            // Publish the new USB identity before notifying M1 listeners. The
+            // screen may start M2 immediately when SERVICE_MODE_READY arrives.
             _cameraNotifier.applyServiceModeConnected(
               deviceId: next.deviceId!,
               deviceName: next.deviceName ?? 'Sony Service Mode (0x0336)',
@@ -279,6 +280,7 @@ class M1Notifier extends StateNotifier<M1SwitchStatus> {
               productId: next.productId ?? 0x0336,
               fileDescriptor: next.fileDescriptor,
             );
+            state = next;
             unawaited(_cameraNotifier.listDevices());
           } else if (next.isNormalUsbModeReady && next.deviceId != null) {
             _cameraNotifier.applyServiceModeConnected(
@@ -288,7 +290,10 @@ class M1Notifier extends StateNotifier<M1SwitchStatus> {
               productId: next.productId ?? 0x0BFF,
               fileDescriptor: next.fileDescriptor,
             );
+            state = next;
             unawaited(_cameraNotifier.listDevices());
+          } else {
+            state = next;
           }
         } else if (eventName == 'usbConnectionClosed') {
           if (!state.isRunning) {
