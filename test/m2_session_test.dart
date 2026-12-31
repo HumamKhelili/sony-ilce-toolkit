@@ -306,7 +306,8 @@ void main() {
       'message': 'Authenticating camera session…',
       'deviceId': 2001,
     });
-    await tester.pumpAndSettle();
+    // The checking state intentionally contains an indeterminate progress spinner.
+    await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Checking compatibility'), findsOneWidget);
 
     events.controller.add(_readyEventMap());
