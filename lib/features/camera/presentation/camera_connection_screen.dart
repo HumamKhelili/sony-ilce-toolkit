@@ -861,6 +861,14 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
                   ),
                   const SizedBox(height: 18),
                   Text('Included features', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  Text(
+                    'This deployment loads the userspace extension only. Features marked as requiring the optional kernel module need that separate component; it is not loaded by this flow.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   Expanded(
                     child: descriptor.features.isEmpty
