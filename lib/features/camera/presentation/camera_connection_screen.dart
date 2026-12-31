@@ -268,6 +268,17 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
       _restoreError = null;
     });
 
+    final usbIdle = await _waitForUsbOperationIdle();
+    if (!mounted) return;
+    if (!usbIdle) {
+      setState(() {
+        _returning = false;
+        _restoreError =
+            'Another USB operation is still finishing. Keep the camera connected, then retry returning to normal USB mode.';
+      });
+      return;
+    }
+
     final camera = ref.read(cameraProvider);
     if (camera is Connected &&
         camera.vendorId == 0x054C &&
@@ -285,6 +296,22 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
             ? ref.read(m1StatusProvider).message
             : 'The camera could not begin its return to normal USB mode.';
       });
+    }
+  }
+
+  Future<bool> _waitForUsbOperationIdle() async {
+    try {
+      for (var attempt = 0; attempt < 50; attempt++) {
+        final busy = await ref.read(cameraPlatformChannelProvider).isUsbOperationBusy();
+        if (!busy) return true;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      return false;
+    } catch (error) {
+      // Fail closed: do not issue StopSenser if the app cannot confirm that
+      // the shared native USB operation slot is available.
+      _workflowError = 'Could not verify that the USB connection is idle: $error';
+      return false;
     }
   }
 
