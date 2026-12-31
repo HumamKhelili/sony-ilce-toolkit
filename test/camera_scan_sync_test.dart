@@ -12,8 +12,14 @@ class FakeCameraPlatformChannel implements CameraPlatformChannel {
 
   FakeCameraPlatformChannel(this.mockDevices);
 
+  int permissionRequestCalls = 0;
+  int openDeviceCalls = 0;
+
   @override
-  Future<bool> requestUsbPermission(int deviceId) async => true;
+  Future<bool> requestUsbPermission(int deviceId) async {
+    permissionRequestCalls++;
+    return true;
+  }
 
   @override
   Future<List<Map<dynamic, dynamic>>> listUsbDevices() async {
@@ -36,7 +42,17 @@ class FakeCameraPlatformChannel implements CameraPlatformChannel {
   Future<Map<dynamic, dynamic>> getPlatformInfo() async => {};
 
   @override
-  Future<Map<dynamic, dynamic>> openUsbDevice(int deviceId) async => {};
+  Future<Map<dynamic, dynamic>> openUsbDevice(int deviceId) async {
+    openDeviceCalls++;
+    return {
+      'success': true,
+      'deviceId': deviceId,
+      'deviceName': 'Sony ILCE-7RM3',
+      'vendorId': 0x054C,
+      'productId': 0x0BFF,
+      'fileDescriptor': 42,
+    };
+  }
 
   @override
   Future<Map<dynamic, dynamic>> startM1Switch() async => {};
@@ -138,5 +154,12 @@ void main() {
     expect(find.text('Camera detected'), findsOneWidget);
     expect(find.text('Connect'), findsOneWidget);
     expect(find.text('No USB Devices Detected'), findsNothing);
+
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(fakeChannel.permissionRequestCalls, 1);
+    expect(fakeChannel.openDeviceCalls, 1);
+    expect(find.text('Camera connected'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
   });
 }
