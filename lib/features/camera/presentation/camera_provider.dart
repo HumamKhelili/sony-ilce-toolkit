@@ -551,7 +551,7 @@ class M3PayloadSelectionNotifier extends StateNotifier<M3PayloadSelectionState> 
   /// Selects a flavor locally without triggering deployment.
   /// Returns false if a deployment is active or the payloadId is not in the catalogue.
   bool selectPayload(String payloadId) {
-    if (_isDeployRunning() || state.isLoading || state.catalogue.isEmpty) {
+    if (_isDeployRunning() || state.catalogue.isEmpty) {
       return false;
     }
     final normalized = payloadId.trim();

@@ -104,6 +104,8 @@ void main() {
       fake,
       isDeployRunning: () => deployRunning,
     );
+    // Before the native catalogue arrives, even a known ID cannot be selected.
+    expect(notifier.selectPayload('v363_full'), false);
     await notifier.refreshCatalogue();
 
     expect(notifier.state.catalogue.length, 1);
