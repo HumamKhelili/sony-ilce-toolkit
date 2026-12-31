@@ -228,7 +228,19 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
       });
       return;
     }
-    await ref.read(m2StatusProvider.notifier).startM2Probe();
+    final accepted = await ref.read(m2StatusProvider.notifier).startM2Probe();
+    if (!mounted || accepted) return;
+
+    final latest = ref.read(m2StatusProvider);
+    if (latest.isRunning || latest.isReady || latest.isFailed || latest.isCancelled) {
+      if (_startingM2) setState(() => _startingM2 = false);
+      return;
+    }
+    setState(() {
+      _startingM2 = false;
+      _workflowError =
+          'The compatibility check could not start because another USB operation is active. Please retry.';
+    });
   }
 
   Future<void> _showDisclosure(M3PayloadDescriptor descriptor) async {
