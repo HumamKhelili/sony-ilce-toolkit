@@ -1670,11 +1670,11 @@ class _DeploymentDisclosureState extends State<_DeploymentDisclosure> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'The app applies a best-effort temporary wake lock, prepares /tmp_bt (including a temporary tmpfs remount up to 16 MiB when needed), stages the selected Full extension and helper files, stages a7r3_fl4.ko (51,088 bytes) and default-18.bin (38,832 bytes), inserts the kernel module into the camera's running Linux kernel, then loads the userspace extension into im.elf.',
+                "The app applies a best-effort temporary wake lock, prepares /tmp_bt (including a temporary tmpfs remount up to 16 MiB when needed), stages the selected Full extension and helper files, stages a7r3_fl4.ko (51,088 bytes) and default-18.bin (38,832 bytes), inserts the kernel module into the camera's running Linux kernel, then loads the userspace extension into im.elf.",
               ),
               const SizedBox(height: 10),
               const Text(
-                'This Full run includes a7r3_fl4.ko and the default-18.bin 18-look pack. The kernel module supplies the release's kernel-dependent hooks, including 14-bit Bulb RAW, native 4:3, RAW-processing bypass, AWB extensions, and LUT processing where supported. Some controls still need to be enabled in-camera; PTP RAW remains off by default. This run does not import additional user LUT packs.',
+                "This Full run includes a7r3_fl4.ko and the default-18.bin 18-look pack. The kernel module supplies the release's kernel-dependent hooks, including 14-bit Bulb RAW, native 4:3, RAW-processing bypass, AWB extensions, and LUT processing where supported. Some controls still need to be enabled in-camera; PTP RAW remains off by default. This run does not import additional user LUT packs.",
               ),
               const SizedBox(height: 10),
               const Text(
