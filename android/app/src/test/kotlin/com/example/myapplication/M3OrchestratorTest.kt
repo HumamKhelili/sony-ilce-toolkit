@@ -5,13 +5,16 @@ import com.example.myapplication.camera.M3DeployConfig
 import com.example.myapplication.camera.M3DeployResult
 import com.example.myapplication.camera.M3ElfTemplateProvider
 import com.example.myapplication.camera.M3Orchestrator
+import com.example.myapplication.camera.M3PayloadRegistry
 import com.example.myapplication.camera.M3State
 import com.example.myapplication.camera.M3Transport
 import com.example.myapplication.camera.M3Validation
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeoutException
@@ -107,6 +110,13 @@ class M3OrchestratorTest {
             override fun template(name: String): ByteArray = map.getValue(name)
         }
 
+    private fun readRepoAsset(relativePath: String): ByteArray {
+        val candidates = listOf(File("."), File(".."), File("../.."))
+        val root = candidates.firstOrNull { File(it, "assets/payloads").isDirectory }
+            ?: throw AssertionError("Could not locate repo root with assets/payloads/")
+        return File(root, relativePath).readBytes()
+    }
+
     private class FakeTransport(
         private val failOnShellPrefix: String? = null,
         private val throwOnFailPrefix: (() -> Throwable)? = null,
@@ -188,6 +198,8 @@ class M3OrchestratorTest {
             val libdlStart = libdlBase.toString(16).padStart(8, '0')
             val libdlEnd = (libdlBase + 0x3000L).toString(16).padStart(8, '0')
             return when {
+                cmd.contains("/tmp_bt/a7r3_fl4.ko") && cmd.contains("INSMOD_RC_") ->
+                    "INSMOD_RC_0\nMOD_OK"
                 cmd.contains("chmod") -> "RC_0"
                 cmd.contains("wake_lock") -> ""
                 cmd.startsWith("rm -f /tmp_bt/addon_quit") -> ""
@@ -264,6 +276,42 @@ class M3OrchestratorTest {
         assertEquals(expectedSvc, M3Validation.readUint32Le(munmapBytes, Arm32ElfBuilder.REMOTE_SVC_MUNMAP_SVC_OFFSET))
         assertEquals(0x15b00000L, M3Validation.readUint32Le(munmapBytes, Arm32ElfBuilder.REMOTE_SVC_MUNMAP_ARG0_OFFSET))
         assertEquals(0x10000L, M3Validation.readUint32Le(munmapBytes, Arm32ElfBuilder.REMOTE_SVC_MUNMAP_ARG0_OFFSET + 4))
+    }
+
+    @Test
+    fun fullWithKernelModuleStagesPinnedKmodAndDefaultLutBeforeLoadingUserspacePayload() {
+        val bundle = M3PayloadRegistry.resolve(M3PayloadRegistry.PAYLOAD_ID_V363_FULL)
+        val kmodSpec = bundle.releaseSet.kernelModule
+            ?: throw AssertionError("v3.6.3 Full release set must pin a kernel module")
+        val lutSpec = bundle.releaseSet.lutBundle
+            ?: throw AssertionError("v3.6.3 Full release set must pin its default LUT bundle")
+        val kmodBytes = readRepoAsset(kmodSpec.assetPath)
+        val lutBytes = readRepoAsset(lutSpec.assetPath)
+
+        val config = confirmedConfig().copy(
+            includeKernelModule = true,
+            kmodBytes = kmodBytes,
+            kmodExpectedSizeBytes = kmodSpec.sizeBytes,
+            kmodExpectedSha256Hex = kmodSpec.sha256Hex,
+            kmodExpectedVermagic = kmodSpec.vermagic,
+            looksBytes = lutBytes,
+            looksExpectedSizeBytes = lutSpec.sizeBytes,
+            looksExpectedSha256Hex = lutSpec.sha256Hex,
+        )
+        val orchestrator = M3Orchestrator(providerFromMap(loadTemplateMap()))
+        val transport = FakeTransport()
+
+        val result = orchestrator.deploy(transport, { makePayload() }, config) as M3DeployResult.Loaded
+
+        assertEquals(M3State.M3_LOADED, orchestrator.state)
+        assertEquals("/tmp_bt/addon_ram.so", result.slotPath)
+        assertTrue(transport.files.containsKey("/tmp_bt/a7r3_fl4.ko"))
+        assertArrayEquals(kmodBytes, transport.files["/tmp_bt/a7r3_fl4.ko"])
+        assertArrayEquals(lutBytes, transport.files["/tmp_bt/a7r3_looks.bin"])
+        assertTrue(transport.shellCommands.any {
+            it.contains("/tmp_bt/a7r3_fl4.ko") && it.contains("INSMOD_RC_")
+        })
+        assertEquals(1, transport.releaseCount)
     }
 
     @Test

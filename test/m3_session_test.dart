@@ -31,6 +31,7 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   };
   bool? lastConfirmed;
   bool? lastOpenAfterDeploy;
+  bool? lastIncludeKernelModule;
   Object? startM3Error;
   int cancelM3Calls = 0;
 
@@ -96,6 +97,7 @@ class _FakePlatformChannel implements CameraPlatformChannel {
     startM3Calls++;
     lastConfirmed = userConfirmedMutations;
     lastOpenAfterDeploy = openAfterDeploy;
+    lastIncludeKernelModule = includeKernelModule;
     lastPayloadId = payloadId;
     final err = startM3Error;
     if (err != null) throw err;
@@ -349,7 +351,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Upstream release v3.6.3'), findsOneWidget);
     expect(find.text('Dual HUD: electronic level + histogram'), findsOneWidget);
-    expect(find.textContaining('userspace extension only'), findsOneWidget);
+    expect(find.textContaining('loads the userspace extension together with the pinned a7r3_fl4.ko'), findsOneWidget);
+    expect(find.textContaining('Dual HUD remains in pass-through mode'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -900));
     await tester.pumpAndSettle();
     expect(find.textContaining('requires optional kernel module'), findsWidgets);
@@ -366,6 +369,9 @@ void main() {
     await tester.tap(find.text('Deploy'));
     await tester.pumpAndSettle();
     expect(find.text('Before you deploy'), findsOneWidget);
+    expect(find.textContaining('a7r3_fl4.ko (51,088 bytes)'), findsOneWidget);
+    expect(find.textContaining('default-18.bin (38,832 bytes)'), findsOneWidget);
+    expect(find.textContaining('does not call rmmod or dlclose'), findsOneWidget);
     final confirmLabel = find.text('I understand these risks and authorize this deployment once.');
     await tester.ensureVisible(confirmLabel);
     await tester.tap(confirmLabel);
@@ -384,6 +390,7 @@ void main() {
     expect(platform.startM3Calls, 1);
     expect(platform.lastConfirmed, isTrue);
     expect(platform.lastOpenAfterDeploy, isFalse);
+    expect(platform.lastIncludeKernelModule, isTrue);
     expect(platform.lastPayloadId, 'v363_full');
 
     events.controller.add({

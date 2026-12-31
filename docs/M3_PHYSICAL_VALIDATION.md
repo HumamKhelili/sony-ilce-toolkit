@@ -191,3 +191,22 @@ The following APK details, logs, and legacy payload references document earlier 
   * Camera-side `MENU -> 7th tab` confirmation specific to this `13:30` run *(previously verified on earlier M3 build)*.
   * Fresh M2 probe after battery pull confirming `/tmp_bt` resets back to `1024k`.
   * Optional second-slot load (`addon_ram_2.so`).
+
+## Full KMOD + default LUT deployment path — app enabled, physical acceptance pending
+
+**Guided app behavior:** Full deployment requests `includeKernelModule=true`. Native preflight resolves the v3.6.3 release-set assets, validates their expected metadata, stages the default LUT bundle, and inserts the kernel module if it is not already loaded.
+
+Pinned assets:
+- `a7r3_fl4.ko`: 51,088 bytes; SHA-256 `9338ea669d66ce34132180009c6f2b6cc752115624c1bb97aebc70bc01565513`; expected `vermagic=3.0.27_nl-rt106+ SMP preempt mod_unload ARMv7`.
+- `default-18.bin`: 38,832 bytes; SHA-256 `10324993f97fbacf9772739eb8afb8ac84bbd7f244bb5510ac8b588d3d13484f`.
+
+A JVM regression exercises this path using the exact repository assets and verifies that the fake transport receives the module and LUT and returns the expected `MOD_OK` insertion response. This is automated evidence only.
+
+**Physical acceptance remains pending:** on ILCE-7RM3 FW 3.10, confirm real module insertion (`INSMOD_RC_0` and `MOD_OK`), module presence in `/proc/modules`, expected LUT-ready status in `/tmp_bt/addon.log`, KMOD-backed camera controls, successful M3 completion, and verified normal Mass Storage restoration.
+
+**Failure/recovery boundary:** the app does not call `rmmod` or `dlclose`. If module insertion succeeds but a later userspace deployment stage fails, the module may remain active until a full cold power-cycle (power off, remove and reinsert the battery). Do not treat a normal power OFF/ON as a clean reset.
+
+**Known exclusions:**
+- Dual HUD v2 is camera-specific. Upstream reads `/usr/share/app/viewStlrec.uxc`, verifies the known FW3.10 record fingerprints, builds the 5,021-byte DHU2 runtime payload, and stages `/tmp_bt/dual_hud_v2_payload.bin`. This Android app does not yet implement that read/generate/stage sequence; it does not substitute the legacy 2,392-byte v1 payload.
+- The separate `a7r3-log-rec709.zplook` is bundled but not staged by M3. The guided path stages only the default 18-look `default-18.bin` pack.
+- PTP RAW remains off by default. Some features may need explicit in-camera configuration.

@@ -1,7 +1,8 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
- * Pure-RAM M3 deployment orchestrator (userspace only; no flash writes,
- * no kernel modules, no UsbDeviceConnection.close()).
+ * Pure-RAM M3 deployment orchestrator. Supports the userspace extension
+ * and explicitly authorized release-set KMOD/LUT assets; no flash writes
+ * and no UsbDeviceConnection.close().
  */
 package com.example.myapplication.camera
 

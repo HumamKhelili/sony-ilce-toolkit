@@ -276,7 +276,7 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
     final started = await ref.read(m3StatusProvider.notifier).startM3Deploy(
           userConfirmedMutations: true,
           openAfterDeploy: false,
-          includeKernelModule: false,
+          includeKernelModule: true,
           payloadId: descriptor.id,
         );
     if (!mounted) return;
@@ -902,7 +902,7 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
                   Text('Included features', style: theme.textTheme.titleMedium),
                   const SizedBox(height: 6),
                   Text(
-                    'This deployment loads the userspace extension only. Features marked as requiring the optional kernel module need that separate component; it is not loaded by this flow.',
+                    'This Full deployment loads the userspace extension together with the pinned a7r3_fl4.ko kernel module and the default 18-look LUT bundle. KMOD-backed features in the catalogue can now use that module. Dual HUD remains in pass-through mode until this app generates and stages the camera-specific v2 runtime payload.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                       height: 1.35,
@@ -1670,19 +1670,19 @@ class _DeploymentDisclosureState extends State<_DeploymentDisclosure> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'The app applies a best-effort temporary wake lock, prepares /tmp_bt (including a temporary tmpfs remount up to 16 MiB when needed), stages helper files and the selected extension, then loads it into the camera’s running im.elf process.',
+                'The app applies a best-effort temporary wake lock, prepares /tmp_bt (including a temporary tmpfs remount up to 16 MiB when needed), stages the selected Full extension and helper files, stages a7r3_fl4.ko (51,088 bytes) and default-18.bin (38,832 bytes), inserts the kernel module into the camera's running Linux kernel, then loads the userspace extension into im.elf.',
               ),
               const SizedBox(height: 10),
               const Text(
-                'This run loads the userspace extension only. It does not load the optional kernel module or LUT support asset; features marked as requiring the optional kernel module will not be enabled by this deployment.',
+                'This Full run includes a7r3_fl4.ko and the default-18.bin 18-look pack. The kernel module supplies the release's kernel-dependent hooks, including 14-bit Bulb RAW, native 4:3, RAW-processing bypass, AWB extensions, and LUT processing where supported. Some controls still need to be enabled in-camera; PTP RAW remains off by default. This run does not import additional user LUT packs.',
               ),
               const SizedBox(height: 10),
               const Text(
-                'This is a volatile RAM operation, not a firmware update or permanent installation. No flash write is intended.',
+                'This is a volatile RAM operation, not a firmware update or permanent installation. No flash write is intended. The app does not call rmmod or dlclose. Once inserted, the kernel module and loaded extension may remain active until a full cold power-cycle (power off, remove and reinsert the battery). If module insertion succeeds but a later deployment stage fails, the module may remain loaded until that power-cycle.',
               ),
               const SizedBox(height: 10),
               const Text(
-                'The app does not unload the extension with dlclose(). On the physically validated ILCE-7RM3 FW 3.10, a normal power OFF/ON did not clear the menu; a full cold power-cycle (power off, remove and reinsert the battery) is required to clear the RAM-loaded extension.',
+                'A normal power OFF/ON did not clear the RAM-loaded extension on the physically tested ILCE-7RM3 FW 3.10. Remove and reinsert the battery for a full cold power-cycle before another clean test run.',
               ),
               const SizedBox(height: 10),
               const Text(

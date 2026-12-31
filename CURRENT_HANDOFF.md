@@ -3,7 +3,7 @@
 ## 1. Current Status & Commit Anchors
 
 - **Active Git Branch:** `feat/a7r3-v3.6.2-support`
-- **Latest UI/Application Commit:** `16d68d53bb758db8008022a85ec0888297894bc5` — Phase 4 single-screen guided workflow, exact payload-ID disclosure, and poisoned-state recovery guidance. The workflow replaces the diagnostics dashboard while preserving the native M1/M2/M3 safety engines.
+- **Latest UI/Application Commit:** `16d68d53bb758db8008022a85ec0888297894bc5` — Phase 4 single-screen guided workflow, exact payload-ID disclosure, and poisoned-state recovery guidance. The follow-on change enables the pinned v3.6.3 `a7r3_fl4.ko` + `default-18.bin` path by default for guided Full deployment.
 - **CI for Phase 4:** [Run #52987483996](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52987483996) on `16d68d5` completed successfully. Flutter analysis/tests, Android JVM tests, arm64 APK build, checksum, and artifact upload all passed.
 - **Phase 4 automated verification:** Flutter dependency resolution passed; `flutter analyze --no-fatal-infos` reported 0 errors / 0 warnings (6 informational lints); 20 Flutter tests passed; Android JVM unit tests passed; Gradle release build and arm64 APK upload succeeded. Six informational lints include five pre-existing notices and one `prefer_const_constructors` notice in the new screen.
 - **CI Wrapper Bootstrap Fix:** `c9d49d5ed477636cd1a00266b265325af7ed369` bootstraps Gradle 8.14 in an isolated minimal project, avoiding Android app configuration and incidental SDK/NDK setup during wrapper generation. The subsequent full Android test and release build both completed successfully.
@@ -20,7 +20,7 @@
 - [x] **Phase 1 — Asset adoption and verification:** upstream v3.6.3 Full payload, pinned integrity metadata, supporting assets, and provenance recorded in Journal Entry 1.
 - [x] **Phase 2 — Native registry and transport:** M3PayloadRegistry.kt is authoritative for payload IDs, release-set pairing, sizes/hashes, and supporting assets; bounded logical multi-chunk upload preserves the 1 MiB Senser per-chunk limit.
 - [x] **Phase 3 — Flutter-to-Kotlin selection plumbing:** native catalogue exposed read-only; selected payloadId forwarded through the platform channel and validated natively.
-- [x] **Phase 4 — Single-screen guided UI:** implemented in camera_connection_screen.dart; includes OTG detection/permission, Start → M1/M2 compatibility flow, four-slot flavor row, preview/Select/See all features, per-run disclosure, progress, refusal recovery, and automatic verified return to normal USB mode.
+- [x] **Phase 4 — Single-screen guided UI:** implemented in camera_connection_screen.dart; includes OTG detection/permission, Start → M1/M2 compatibility flow, four-slot flavor row, preview/Select/See all features, per-run disclosure, progress, refusal recovery, and automatic verified return to normal USB mode. Guided Full now includes the pinned KMOD + default-LUT path with fresh per-run disclosure.
 - [x] **Phase 5 — Automated regression:** Flutter analysis and 20 Flutter tests passed; Android JVM tests passed; arm64 release APK built and uploaded by CI run #52987483996.
 - [x] **Phase 6 — Full userspace payload validation:** v3.6.3 Full payload (1,113,712 B) multi-chunk deployment physically validated on ILCE-7RM3 FW 3.10. Remaining hardware work includes other flavors, optional KMOD/LUT behavior, and physical acceptance of the new app-level guided workflow.
 
@@ -41,11 +41,11 @@ The Phase 4 implementation is complete and CI-verified. The next step is a contr
 6. Verify error and recovery presentation. For POISONED_REBOOT_REQUIRED, fully power-cycle the camera (remove/reinsert battery) and then restart the app before retrying; the native poison latch is sticky for the app process lifetime.
 7. Record camera, firmware, Android host, APK SHA-256, and logs. Do not claim the new app-level automatic recovery is physically validated until this sequence is exercised on hardware.
 
-Optional KMOD insertion/LUT behavior and physical validation of Lite/Video/Photo remain separate validation items.
+The guided Full flow now opts into KMOD + default LUT, but this path still needs physical acceptance through the Android app. Dual HUD v2 runtime payload preparation and deployment of the separate Rec.709 ZP-Look pack are not yet integrated. Lite/Video/Photo remain separate.
 
 ### Physical Validation Boundary
 
-The `v363_full` userspace payload (1,113,712 B), two-chunk Senser transfer, RAM staging, `im.elf` loading, and live LCD rendering are **physically validated** on ILCE-7RM3 FW 3.10. The Phase 4 app workflow is CI/widget-tested, but its new automatic return-to-normal and refusal paths still need physical acceptance. Optional KMOD/LUT behavior remains unvalidated. CI does not prove physical camera behavior. See `docs/M3_PHYSICAL_VALIDATION.md` and Journal Entries 5–7.
+The `v363_full` userspace payload (1,113,712 B), two-chunk Senser transfer, RAM staging, `im.elf` loading, and live LCD rendering are **physically validated** on ILCE-7RM3 FW 3.10. The guided Full flow now enables the pinned KMOD + default LUT assets, but module insertion and KMOD-backed feature behavior through this app are **not yet physically validated**. The Phase 4 automatic return-to-normal and refusal paths also still need app-level physical acceptance. Dual HUD v2 generation/staging remains unimplemented. CI does not prove physical camera behavior. See `docs/M3_PHYSICAL_VALIDATION.md` and Journal Entries 5–8.
 
 ### M3.6 Documentation
 
