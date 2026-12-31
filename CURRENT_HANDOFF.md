@@ -3,7 +3,7 @@
 ## 1. Current Status & Commit Anchors
 
 - **Active Git Branch:** `feat/a7r3-v3.6.2-support`
-- **Current Branch HEAD:** `3d70096225a05f2c9b806e9007d9d5c524214773` (documentation update: M3.6 journal + this handoff). The latest application/test change is `9bf7fe48af8eb66a320e58a538017a7cb4f915ef` (M3 state test expectation updated from 18 to 19 states; no production behavior changed).
+- **Latest Application/Test Commit:** `9bf7fe48af8eb66a320e58a538017a7cb4f915ef` (M3 state test expectation updated from 18 to 19 states; no production behavior changed). Documentation updates: journal commit `3d70096225a05f2c9b806e9007d9d5c524214773` plus this handoff refresh.
 - **Latest CI Result:** **GREEN** — [GitHub Actions run #52879877159](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52879877159), on `9bf7fe4`, completed successfully on 2026-12-31. All 16 workflow steps passed.
 - **Automated Verification:** Flutter dependency resolution passed; Flutter static analysis passed with 0 errors / 0 warnings / 5 informational lints; Flutter tests passed; Android JVM tests **123/123 passed** (0 failures, 0 errors, 0 skipped); arm64 release APK built and uploaded. Full details: [M3.6 Implementation Journal, Entry 4](docs/M3.6_IMPLEMENTATION_JOURNAL.md).
 - **CI Wrapper Bootstrap Fix:** `c9d49d5ed477636cd1a00266b265325af7ed369` bootstraps Gradle 8.14 in an isolated minimal project, avoiding Android app configuration and incidental SDK/NDK setup during wrapper generation. The subsequent full Android test and release build both completed successfully.
@@ -127,7 +127,7 @@ The earlier `legacy_en` M3 v1 userspace payload has documented physical validati
 ---
 
 ## 7. Immediate Next Step
-- Port M2 wire specification from upstream `a7r3-ram-extension-menu` (`mobile/termux/` + `tools/ram_loader/terminal_shell.py` + `tools/vendor/pmca/`), and review licensing requirements (resolved 2026-12-21: repository GPL-3.0 in `LICENSE`, MIT notice in `THIRD_PARTY_NOTICES.md`).
+- Begin **M3.6 Phase 4 — Streamlined selection and disclosure UI** in `lib/features/camera/presentation/camera_connection_screen.dart`. Use only the current native catalogue entries (`legacy_en`, `v363_full`), preserve the conservative `legacy_en` default, and implement the explicit per-run disclosure gate before Deploy. Follow the Phase 4 checklist in Section 1 and `docs/M3.6_MULTI_PAYLOAD_IMPLEMENTATION_PLAN.md`.
 
 ---
 
