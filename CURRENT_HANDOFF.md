@@ -1,22 +1,68 @@
 # SonyILCE Toolkit - Current Handoff Document
 
 ## 1. Current Status & Commit Anchors
+
 - **Active Git Branch:** `feat/a7r3-v3.6.2-support`
-- **Runtime / CI Source-Code HEAD:** `cb24572e600ef2cb6997962c8c0fc9ce63baa3e6` (CI workflow repair). The subsequent commits `c29a3e4979cc4c0baef4b4a447324b538b119ebc` and the current handoff update are documentation-only; they do not change the application source or workflow.
-- **Latest Change — USB Operation Slot:** `f94cd56af37f5bc6f2ee643fabcbd6c200e49047` moves shared USB slot acquisition in `UsbCameraPlugin.startM3Deploy` until after optional kernel-module / LUT / Dual HUD asset reads and `M3DeployConfig` construction. Asset preflight failures therefore occur before `usbOpBusy` is reserved; `submitUsbTask` retains responsibility for clearing the slot after execution or executor submission failure.
-- **Latest Change — CI / Gradle:** `cb24572e600ef2cb6997962c8c0fc9ce63baa3e6` updates `.github/workflows/ci.yml` to run on feature-branch pushes, provision Gradle 8.14, generate the missing wrapper during CI, configure `android/local.properties`, run Flutter checks and Android JVM tests, upload reports, create temporary CI signing material, and build/upload the arm64 APK.
-- **CI Status:** The source-code fix commit triggered queued run [#52847327499](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52847327499); the USB-lock commit triggered queued run [#52847292174](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52847292174). The journal-only documentation commit `c29a3e4979cc4c0baef4b4a447324b538b119ebc` then triggered [run #52847768748](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52847768748), also **queued** at the latest status check. Earlier workflow attempt [#52844892002](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52844892002) was cancelled after workflow changes. No test/build success is claimed until a current run completes.
-- **Pinned Upstream Reference Release:** `Kevin2651486613/a7r3-ram-extension-menu` **`v3.6.3`** @ `0579468d6981087d11c5e4468d4e129fd9177eb4` (published `2026-12-30T17:21:57Z`; includes PR #38 & PR #39 `I18n phase 4`).
-- **Full Flavor Payload Decision (2026-12-30):** Upstream `v3.6.3` `demo_native_tab7_ram.so` (**1,113,712 B**, SHA-256 `0186e5f591df13bed4ce9fbe82b039d9ed372ad414b77ac7939078fce9114f98`) bundled and declared in `pubspec.yaml` as the **Full** flavor. Custom **Lite / Video / Photo** flavors (excluding PTP RAW) will be built later from `v3.6.3`.
-- **M3.6 Phase 1:** **Completed** — upstream assets verified byte-for-byte, `pubspec.yaml` updated, and findings recorded in `docs/M3.6_IMPLEMENTATION_JOURNAL.md` (Entry 1).
-- **M3.6 Phase 2:** **Source implementation completed** — authoritative native registry (`M3PayloadRegistry.kt`), updated v3.6.3 kernel-module integrity pin, bounded logical multi-chunk upload guards, release-set pairing enforcement, and native/JVM tests added. Historical standalone harness result was 120/123; full Gradle 8.14 / Kotlin 2.2.20 verification remains pending a completed CI or local Gradle run. Details: Journal Entry 2.
-- **M3.6 Phase 3:** **Flutter-to-Kotlin selection plumbing implemented** — `CameraPlatformChannel.startM3Deploy` forwards `payloadId`; `listM3Payloads` exposes the native registry; `M3PayloadSelectionNotifier` loads the catalogue, tracks selection, rejects unknown IDs, and blocks local selection changes while deployment is active; `M3Notifier` forwards a frozen payload ID; `test/m3_payload_selection_test.dart` covers selection/forwarding behavior. Flutter/Android automated verification for the current branch is pending CI.
-- **Next M3.6 Phase:** **Phase 4** — streamlined flavor-selection and disclosure-agreement UI. Flavor selection must not deploy by itself; explicit per-run confirmation and visible optional kernel-module disclosure remain required.
-- **Physical Validation Boundary:** The legacy M3 v1 payload has prior physical validation recorded below. The new v3.6.3 Full multi-chunk payload and its optional supporting assets are **not yet physically validated** on the camera. A green CI result would not replace that hardware validation.
-- **M3.6 Docs:** `docs/M3.6_MULTI_PAYLOAD_IMPLEMENTATION_PLAN.md` | `docs/M3.6_PHASE0_FINDINGS.md` | `docs/M3.6_IMPLEMENTATION_JOURNAL.md`.
-- **M3.5 Release APK (legacy baseline):** `SONYILCE.apk` (Size: `17,467,952` bytes, SHA-256: `C0C822D5893AB79C44DCF92537A44BA38D08469521A1F1B7C57186037EB6B60D`) — Full deployment including old `a7r3_fl4.ko` (`40,800` B), `default-18.bin` (`38,832` B), and `dual_hud_payload.bin` (`2,392` B) verified on hardware previously.
-- **M1 Baseline Commit SHA:** `80ff40c93e025ff1cfa79036949ae5a15a9509ab`
-- **Pre-M2 Scan-Fix Commit SHA (Commit 1):** `97de2a6` (`fix(camera): emit state update on device scan completion`)
+- **Current Branch HEAD:** `3d70096225a05f2c9b806e9007d9d5c524214773` (documentation update: M3.6 journal + this handoff). The latest application/test change is `9bf7fe48af8eb66a320e58a538017a7cb4f915ef` (M3 state test expectation updated from 18 to 19 states; no production behavior changed).
+- **Latest CI Result:** **GREEN** — [GitHub Actions run #52879877159](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52879877159), on `9bf7fe4`, completed successfully on 2026-12-31. All 16 workflow steps passed.
+- **Automated Verification:** Flutter dependency resolution passed; Flutter static analysis passed with 0 errors / 0 warnings / 5 informational lints; Flutter tests passed; Android JVM tests **123/123 passed** (0 failures, 0 errors, 0 skipped); arm64 release APK built and uploaded. Full details: [M3.6 Implementation Journal, Entry 4](docs/M3.6_IMPLEMENTATION_JOURNAL.md).
+- **CI Wrapper Bootstrap Fix:** `c9d49d5ed477636cd1a00266b265325af7ed369` bootstraps Gradle 8.14 in an isolated minimal project, avoiding Android app configuration and incidental SDK/NDK setup during wrapper generation. The subsequent full Android test and release build both completed successfully.
+- **M3 State Test Correction:** `9bf7fe48af8eb66a320e58a538017a7cb4f915ef` renamed the stale 18-state test and added the already-implemented `LOADING_KERNEL_MODULE` state, bringing the assertion to the actual 19-state model.
+- **Latest Arm64 Release Artifact:** [`app-release-arm64`](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52879877159/artifacts/18294252851) — `app-release.apk`, 24,277,078 bytes, SHA-256 `c5f78d319d57343610f9f0da7768ed7f91d4e1a4a1c004f6893d33858ca4de5c`. Hash was independently computed from the APK extracted from the uploaded artifact.
+- **Android Test Reports:** [`android-unit-test-reports`](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52879877159/artifacts/18293414931) — XML + HTML reports for all 123 passing JVM tests.
+- **USB Operation-Slot Fix:** `f94cd56af37f5bc6f2ee643fabcbd6c200e49047` moves `acquireUsbOperationSlot(result)` in `UsbCameraPlugin.startM3Deploy` until after optional kernel-module / LUT / Dual HUD asset preflight and `M3DeployConfig` construction. Preflight exceptions therefore cannot leak `usbOpBusy`; `submitUsbTask` retains the normal release responsibility.
+- **Pinned Upstream Reference:** `Kevin2651486613/a7r3-ram-extension-menu` **v3.6.3** @ `0579468d6981087d11c5e4468d4e129fd9177eb4`.
+- **Full Flavor Decision:** Upstream v3.6.3 `demo_native_tab7_ram.so` (1,113,712 B; SHA-256 `0186e5f591df13bed4ce9fbe82b039d9ed372ad414b77ac7939078fce9114f98`) is bundled as `v363_full`. Custom Lite / Video / Photo flavors are future artifacts and are not yet in the native catalogue.
+
+### M3.6 Phase Status
+
+- [x] **Phase 1 — Asset adoption and verification:** upstream v3.6.3 Full payload, kernel module, LUT, legacy assets, and provenance recorded in Journal Entry 1.
+- [x] **Phase 2 — Native registry and transport:** `M3PayloadRegistry.kt` is authoritative for payload IDs, release-set pairing, sizes/hashes, and supporting assets; bounded logical multi-chunk upload is implemented while the Senser per-chunk wire limit remains 1 MiB. See Journal Entry 2.
+- [x] **Phase 3 — Flutter-to-Kotlin selection plumbing:** native catalogue exposed read-only; selected `payloadId` forwarded through `CameraPlatformChannel.startM3Deploy`; notifier loads catalogue, validates selections, freezes selection during deployment, and forwards the immutable ID. Flutter tests cover catalogue loading and forwarding.
+- [ ] **Phase 4 — Streamlined selection and disclosure UI:** **NEXT**.
+- [ ] **Phase 5 — Expanded automated regression:** verify the completed selection/disclosure/deploy UI, safety gates, state behavior, and build outputs.
+- [ ] **Phase 6 — Physical ILCE-7RM3 validation:** validate v3.6.3 Full multi-chunk deployment and any optional supporting-asset paths on the actual camera before changing the conservative default or making physical-validation claims.
+
+### Next Phase — Phase 4: Connect → Choose Flavor → Disclosure → Deploy
+
+Implement the UI in `lib/features/camera/presentation/camera_connection_screen.dart`, using the existing provider/notifier plumbing and the native catalogue as the sole source of available options.
+
+**Current catalogue reality:** only two entries exist today:
+- `legacy_en` — Legacy EN (M3 v1), 469,500 B, single-chunk, previously physically validated on ILCE-7RM3 FW 3.10.
+- `v363_full` — Full (v3.6.3), 1,113,712 B, multi-chunk, bundled/integrity-checked but **not camera-tested**.
+
+Do not render Lite / Video / Photo as selectable options until those payloads have actually been built, bundled, and registered. Keep `legacy_en` as `DEFAULT_PAYLOAD_ID` until Phase 6 validates `v363_full` on hardware.
+
+**Required user flow:**
+1. Connect camera and reach the existing M2-ready / PING-OK state.
+2. Choose an available catalogue flavor. Display native-supplied name, description/features, release version, byte size, integrity/validation status, transport mode, compatibility, and kernel-module availability/requirements. Do not infer features from a friendly label.
+3. Present one clear disclosure/authorization agreement for the exact selected `payloadId` and release set, describing the RAM-injection operations, exact payload and supporting assets involved, optional kernel-module behavior if enabled, and recovery expectations (including the required battery-pull/power-cycle behavior where applicable).
+4. Enable Deploy only after explicit confirmation for **this run**. A flavor selection, camera connection, app launch, or readiness detection must never trigger deployment.
+
+**Safety and state invariants:**
+- Native registry remains authoritative; UI-supplied paths, sizes, hashes, or shell commands are never deployment authority.
+- Selection may be remembered as a convenience, but consent must never be persisted; require fresh disclosure confirmation every run.
+- Freeze the selected payload ID/configuration during deployment; preserve current busy/USB serialization, cancellation lock, sticky poison/reboot-required state, and recovery access.
+- Unknown IDs, incompatible release-set/supporting-asset combinations, missing/corrupt assets, and validation failures must fail closed with explainable errors.
+- Keep optional kernel-module loading off unless the user explicitly enables it and accepts the corresponding disclosure; never silently pair assets across release sets.
+
+**Phase 4 exit criteria:**
+- User can connect, select an actually registered flavor, review the exact disclosure, explicitly authorize, and deploy.
+- Selection alone never calls deploy; fresh confirmation is required for every deployment.
+- UI reflects native catalogue metadata and validation status accurately; no fabricated flavor options.
+- Double-tap / duplicate deploy protection and immutable in-flight selection are preserved.
+
+**After Phase 4:** Phase 5 adds/extends Flutter UI tests and regression coverage for catalogue states, selection, disclosure content, fresh per-run consent, deploy gating, and duplicate taps; rerun full CI. Phase 6 then performs controlled physical validation on ILCE-7RM3 FW 3.10, beginning with the v3.6.3 Full payload and documenting transfer, live menu, recovery, and any optional supporting-asset behavior.
+
+### Physical Validation Boundary
+
+The earlier `legacy_en` M3 v1 userspace payload has documented physical validation. The new `v363_full` payload and its 1,113,712 B multi-chunk transfer are **not yet physically validated** on the camera. CI success proves build/test/package correctness only; it does not prove camera-side ELF loading, kernel-module behavior, or hardware recovery. See `docs/M3_PHYSICAL_VALIDATION.md` for the historical legacy baseline and `docs/M3.6_IMPLEMENTATION_JOURNAL.md` for current M3.6 evidence.
+
+### M3.6 Documentation
+
+- `docs/M3.6_MULTI_PAYLOAD_IMPLEMENTATION_PLAN.md`
+- `docs/M3.6_PHASE0_FINDINGS.md`
+- `docs/M3.6_IMPLEMENTATION_JOURNAL.md`
 
 
 ---
