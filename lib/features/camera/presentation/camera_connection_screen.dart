@@ -432,6 +432,21 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
           _previewPayloadId = null;
         }),
       );
+    } else if (m3.isPoisonedRebootRequired) {
+      workflow = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildPoisonedState(m3, serviceModeConnected == true, recovering: _returning),
+          if (_returning) ...[
+            const SizedBox(height: 12),
+            _buildProgress(
+              title: 'Restoring camera',
+              message: 'Returning to normal USB mode where possible. A full power-cycle is still required before another deployment.',
+              detail: m1.message,
+            ),
+          ],
+        ],
+      );
     } else if (_returning) {
       workflow = _buildProgress(
         title: 'Restoring camera',
@@ -440,8 +455,6 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
       );
     } else if (_startingDeploy || m3.isRunning) {
       workflow = _buildDeploymentProgress(m3);
-    } else if (m3.isPoisonedRebootRequired) {
-      workflow = _buildPoisonedState(m3, serviceModeConnected == true);
     } else if (_restoreError != null) {
       workflow = _buildRestoreError(_restoreError!, serviceModeConnected == true);
     } else if (_deploymentFailure != null) {
@@ -923,7 +936,11 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
     );
   }
 
-  Widget _buildPoisonedState(M3SessionStatus status, bool serviceModeConnected) {
+  Widget _buildPoisonedState(
+    M3SessionStatus status,
+    bool serviceModeConnected, {
+    bool recovering = false,
+  }) {
     return _StatePanel(
       icon: LucideIcons.alertTriangle,
       title: 'Camera recovery required',
@@ -933,7 +950,7 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (serviceModeConnected) ...[
+          if (serviceModeConnected && !recovering) ...[
             OutlinedButton(
               onPressed: () => _beginReturnToNormal(_ReturnPurpose.manualRecovery),
               child: const Text('Return to Normal USB Mode'),
