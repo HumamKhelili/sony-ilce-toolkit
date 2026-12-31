@@ -24,6 +24,9 @@ class FakeCameraPlatformChannel implements CameraPlatformChannel {
   Future<Map<dynamic, dynamic>> closeUsbDevice() async => {};
 
   @override
+  Future<bool> isUsbOperationBusy() async => false;
+
+  @override
   Future<Map<dynamic, dynamic>> getConnectionStatus() async => {};
 
   @override
