@@ -350,12 +350,12 @@ void main() {
     await tester.tap(find.text('See all features'));
     await tester.pumpAndSettle();
     expect(find.text('Upstream release v3.6.3'), findsOneWidget);
-    expect(find.text('Dual HUD: electronic level + histogram'), findsOneWidget);
+    expect(find.textContaining('Dual HUD: electronic level + histogram'), findsOneWidget);
     expect(find.textContaining('loads the userspace extension together with the pinned a7r3_fl4.ko'), findsOneWidget);
     expect(find.textContaining('Dual HUD remains in pass-through mode'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -900));
     await tester.pumpAndSettle();
-    expect(find.textContaining('requires optional kernel module'), findsWidgets);
+    expect(find.textContaining('Full deployment includes the required kernel module'), findsWidgets);
     await tester.drag(find.byType(ListView).first, const Offset(0, -1600));
     await tester.pumpAndSettle();
     expect(find.text('Background FTP upload'), findsOneWidget);
@@ -372,6 +372,7 @@ void main() {
     expect(find.textContaining('a7r3_fl4.ko (51,088 bytes)'), findsOneWidget);
     expect(find.textContaining('default-18.bin (38,832 bytes)'), findsOneWidget);
     expect(find.textContaining('does not call rmmod or dlclose'), findsOneWidget);
+    expect(find.textContaining('KMOD path awaits physical validation'), findsOneWidget);
     final confirmLabel = find.text('I understand these risks and authorize this deployment once.');
     await tester.ensureVisible(confirmLabel);
     await tester.tap(confirmLabel);
