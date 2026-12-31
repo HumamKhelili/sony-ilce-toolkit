@@ -335,7 +335,7 @@ void main() {
       'payloadId': 'v363_full',
       'releaseVersion': 'v3.6.3',
     });
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(platform.startM3Calls, 1);
     expect(platform.lastConfirmed, isTrue);
     expect(platform.lastOpenAfterDeploy, isFalse);
@@ -349,7 +349,7 @@ void main() {
       'poisonedRebootRequired': true,
       'munmapSkipped': true,
     });
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(platform.returnToNormalCalls, 1);
     expect(find.text('Camera recovery required'), findsOneWidget);
