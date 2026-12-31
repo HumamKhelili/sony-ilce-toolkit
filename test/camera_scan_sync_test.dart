@@ -13,6 +13,9 @@ class FakeCameraPlatformChannel implements CameraPlatformChannel {
   FakeCameraPlatformChannel(this.mockDevices);
 
   @override
+  Future<bool> requestUsbPermission(int deviceId) async => true;
+
+  @override
   Future<List<Map<dynamic, dynamic>>> listUsbDevices() async {
     return mockDevices;
   }
@@ -129,7 +132,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sony ILCE-7RM3'), findsOneWidget);
-    expect(find.text('Detected USB Devices (1)'), findsOneWidget);
+    expect(find.text('Camera detected'), findsOneWidget);
+    expect(find.text('Connect'), findsOneWidget);
     expect(find.text('No USB Devices Detected'), findsNothing);
   });
 }
