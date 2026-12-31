@@ -153,7 +153,41 @@ List<Map<dynamic, dynamic>> _sampleNativeCatalogue() => [
         'sizeBytes': 1113712,
         'sha256': '0186E5F591DF13BED4CE9FBE82B039D9ED372AD414B77AC7939078FCE9114F98',
         'buildProfile': 'full_upstream_v363',
-        'features': ['upstream_v363_full', 'i18n_en_zh', 'usb_raw_out_default_off'],
+'features': [
+          "Dual HUD: electronic level + histogram",
+          "Playback focus boxes and playback/live-view state",
+          "Playback waveform, RGB, vectorscope and false color",
+          "Live-view waveform, RGB, vectorscope and false color",
+          "Audio-level meter auto-positioning",
+          "DISP sidebar state detection",
+          "Radial shortcut menu",
+          "PC/mobile integration bridge",
+          "Touch control for native menus",
+          "Multi-touch and swipe gestures",
+          "Live-view aspect-ratio masks and recording frame",
+          "Custom 3D LUT monitoring and style packs — requires optional kernel module",
+          "14-bit Bulb RAW — requires optional kernel module",
+          "RAW-processing bypass controls — requires optional kernel module",
+          "Native 4:3 photo aspect ratio — requires optional kernel module",
+          "STAPLE subject lock/tracking enhancement",
+          "5 GHz Wi-Fi hotspot and HD live view",
+          "Focus bracketing",
+          "Video bitrate, codec, GOP and denoise controls",
+          "Rear LCD color calibration",
+          "Extended long-exposure shutter intervals — requires optional kernel module",
+          "Performance optimizations",
+          "Rear LCD 60 fps live view (NTSC) / 50 fps (PAL)",
+          "EV dial remapping",
+          "In-camera JPEG double exposure",
+          "Flash exposure simulation with TTL/HSS retained",
+          "Gyroflow 2.0 gyro logs (.AGYR / .GCSV)",
+          "Visual-trigger capture (lightning / motion)",
+          "White-balance extension pack — requires optional kernel module",
+          "USB 3.0 PTP RAW output — requires optional kernel module; off by default",
+          "LA-EA5 A-mount AF enhancement — requires optional kernel module",
+          "2×2 pixel binning to 10 MP — off by default",
+          "Background FTP upload"
+        ],
         'description': 'Official upstream v3.6.3 Full payload.',
         'transportMode': 'MULTI_CHUNK',
         'requiresKernelModule': false,
@@ -313,7 +347,9 @@ void main() {
     await tester.tap(find.text('See all features'));
     await tester.pumpAndSettle();
     expect(find.text('Upstream release v3.6.3'), findsOneWidget);
-    expect(find.text('Languages English / Chinese'), findsOneWidget);
+    expect(find.text('Dual HUD: electronic level + histogram'), findsOneWidget);
+    expect(find.textContaining('requires optional kernel module'), findsWidgets);
+    expect(find.text('Background FTP upload'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
