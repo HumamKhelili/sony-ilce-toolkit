@@ -401,4 +401,200 @@ void main() {
     expect(find.textContaining('power-cycle'), findsWidgets);
     expect(find.text('Deploy'), findsNothing);
   });
+  testWidgets('refusing disclosure restores normal USB mode without deploying', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final platform = _FakePlatformChannel()
+      ..initialM2Status = _readyM2Status()
+      ..devices = [
+        {
+          'deviceId': 2001,
+          'deviceName': 'Sony Service Mode',
+          'vendorId': 0x054C,
+          'productId': 0x0336,
+          'hasPermission': true,
+        },
+      ];
+    final events = _FakeEventChannel();
+    addTearDown(events.close);
+    final container = ProviderContainer(
+      overrides: [
+        cameraPlatformChannelProvider.overrideWithValue(platform),
+        cameraEventChannelProvider.overrideWithValue(events),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(cameraProvider.notifier).applyServiceModeConnected(
+      deviceId: 2001,
+      deviceName: 'Sony Service Mode',
+      vendorId: 0x054C,
+      productId: 0x0336,
+      fileDescriptor: 42,
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: CameraConnectionScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Full'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select this flavor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Deploy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Before you deploy'), findsOneWidget);
+
+    await tester.tap(find.text('Refuse'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(platform.returnToNormalCalls, 1);
+    expect(platform.startM3Calls, 0);
+    expect(find.text('Restoring camera'), findsOneWidget);
+
+    platform.connectionStatus = {
+      'isConnected': true,
+      'deviceId': 2002,
+      'deviceName': 'Sony Mass Storage',
+      'vendorId': 0x054C,
+      'productId': 0x0BFF,
+      'fileDescriptor': 43,
+    };
+    platform.devices = [
+      {
+        'deviceId': 2002,
+        'deviceName': 'Sony Mass Storage',
+        'vendorId': 0x054C,
+        'productId': 0x0BFF,
+        'hasPermission': true,
+      },
+    ];
+    events.controller.add({
+      'event': 'm1StateChanged',
+      'state': 'NORMAL_USB_MODE_READY',
+      'message': 'Camera returned to Mass Storage.',
+      'deviceId': 2002,
+      'deviceName': 'Sony Mass Storage',
+      'vendorId': 0x054C,
+      'productId': 0x0BFF,
+      'fileDescriptor': 43,
+    });
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No changes made'), findsOneWidget);
+    expect(find.textContaining('No extension was loaded'), findsOneWidget);
+    expect(platform.startM3Calls, 0);
+  });
+
+  testWidgets('successful deployment restores and verifies normal USB before success', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final platform = _FakePlatformChannel()
+      ..initialM2Status = _readyM2Status()
+      ..devices = [
+        {
+          'deviceId': 2001,
+          'deviceName': 'Sony Service Mode',
+          'vendorId': 0x054C,
+          'productId': 0x0336,
+          'hasPermission': true,
+        },
+      ];
+    final events = _FakeEventChannel();
+    addTearDown(events.close);
+    final container = ProviderContainer(
+      overrides: [
+        cameraPlatformChannelProvider.overrideWithValue(platform),
+        cameraEventChannelProvider.overrideWithValue(events),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(cameraProvider.notifier).applyServiceModeConnected(
+      deviceId: 2001,
+      deviceName: 'Sony Service Mode',
+      vendorId: 0x054C,
+      productId: 0x0336,
+      fileDescriptor: 42,
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: CameraConnectionScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Full'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select this flavor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Deploy'));
+    await tester.pumpAndSettle();
+
+    final consent = find.text('I understand these risks and authorize this deployment once.');
+    await tester.ensureVisible(consent);
+    await tester.tap(consent);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accept & Deploy'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(platform.startM3Calls, 1);
+
+    events.controller.add({
+      'event': 'm3StateChanged',
+      'state': 'M3_LOADED',
+      'message': 'Extension loaded in RAM.',
+      'payloadId': 'v363_full',
+      'releaseVersion': 'v3.6.3',
+      'pid': 158,
+      'dlopenHandleHex': '0x1234',
+    });
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(platform.returnToNormalCalls, 1);
+    expect(find.text('Restoring camera'), findsOneWidget);
+    expect(find.text('You’re all set'), findsNothing);
+
+    platform.connectionStatus = {
+      'isConnected': true,
+      'deviceId': 2002,
+      'deviceName': 'Sony Mass Storage',
+      'vendorId': 0x054C,
+      'productId': 0x0BFF,
+      'fileDescriptor': 43,
+    };
+    platform.devices = [
+      {
+        'deviceId': 2002,
+        'deviceName': 'Sony Mass Storage',
+        'vendorId': 0x054C,
+        'productId': 0x0BFF,
+        'hasPermission': true,
+      },
+    ];
+    events.controller.add({
+      'event': 'm1StateChanged',
+      'state': 'NORMAL_USB_MODE_READY',
+      'message': 'Camera returned to Mass Storage.',
+      'deviceId': 2002,
+      'deviceName': 'Sony Mass Storage',
+      'vendorId': 0x054C,
+      'productId': 0x0BFF,
+      'fileDescriptor': 43,
+    });
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pumpAndSettle();
+
+    expect(find.text('You’re all set'), findsOneWidget);
+    expect(find.textContaining('safely disconnect'), findsOneWidget);
+  });
+
 }
