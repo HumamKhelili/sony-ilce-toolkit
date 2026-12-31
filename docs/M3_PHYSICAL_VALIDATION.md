@@ -9,7 +9,7 @@
 **Status:** Physically validated and adopted as the primary Full flavor (`v363_full`). This supersedes the legacy 469,500-byte M3 v1 payload as the active deployment baseline.
 
 Validation performed over Android USB OTG:
-- The greater-than-1-MiB Senser FileControl write was transferred in two wire chunks (1,048,576 B and 65,136 B of file/control data, plus protocol header and filename padding).
+- The 1,113,748-byte logical FileControl payload (1,113,712-byte `.so` plus 36 bytes of file-control header and padded filename) was split into two Senser data chunks of 1,048,576 B and 65,172 B, matching the native framing test.
 - The payload was staged in camera RAM under `/tmp_bt`, verified, and dynamically loaded into `im.elf` (PID 158) with `dlopen`.
 - The camera rear LCD rendered the seventh `Extension Menu` tab in English.
 
