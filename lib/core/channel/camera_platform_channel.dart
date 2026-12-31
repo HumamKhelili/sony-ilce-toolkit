@@ -31,6 +31,13 @@ class CameraPlatformChannel {
     return result ?? {};
   }
 
+  Future<bool> isUsbOperationBusy() async {
+    final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'getUsbOperationStatus',
+    );
+    return result?['busy'] == true;
+  }
+
   Future<Map<dynamic, dynamic>> getPlatformInfo() async {
     final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('getPlatformInfo');
     return result ?? {};
