@@ -76,6 +76,10 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
   void _onM1Changed(M1SwitchStatus? previous, M1SwitchStatus next) {
     if (!mounted) return;
 
+    if (_startingM1 &&
+        (next.isRunning || next.isServiceModeReady || next.isNormalUsbModeReady || next.isFailed || next.isCancelled)) {
+      setState(() => _startingM1 = false);
+    }
     if (next.isServiceModeReady) _startM2ProbeIfNeeded();
 
     if (next.isNormalUsbModeReady && _returnPurpose != null) {
@@ -104,6 +108,10 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
 
   void _onM2Changed(M2SessionStatus? previous, M2SessionStatus next) {
     if (!mounted) return;
+    if (_startingM2 &&
+        (next.isRunning || next.isReady || next.isFailed || next.isCancelled)) {
+      setState(() => _startingM2 = false);
+    }
     if (next.isReady) {
       final camera = ref.read(cameraProvider);
       final matches = camera is Connected &&
@@ -174,9 +182,9 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
       _m2StartedForConnection = false;
       final accepted = await ref.read(m1StatusProvider.notifier).startM1Switch();
       if (!mounted) return;
-      setState(() => _startingM1 = false);
       if (!accepted && !ref.read(m1StatusProvider).isRunning) {
         setState(() {
+          _startingM1 = false;
           _workflowError = ref.read(m1StatusProvider).message.isNotEmpty
               ? ref.read(m1StatusProvider).message
               : 'Could not start the camera compatibility check.';
@@ -210,8 +218,17 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
       _startingM2 = true;
       _workflowError = null;
     });
+    final usbIdle = await _waitForUsbOperationIdle();
+    if (!mounted) return;
+    if (!usbIdle) {
+      setState(() {
+        _startingM2 = false;
+        _workflowError =
+            'The camera connection is still finishing another USB operation. Retry the compatibility check in a moment.';
+      });
+      return;
+    }
     await ref.read(m2StatusProvider.notifier).startM2Probe();
-    if (mounted) setState(() => _startingM2 = false);
   }
 
   Future<void> _showDisclosure(M3PayloadDescriptor descriptor) async {
@@ -504,6 +521,17 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
             : 'Switching the camera to Service Mode. It may disconnect and reappear as a new USB device.',
         detail: checkingM2 ? m2.message : m1.message,
       );
+    } else if (connection is PermissionPending || connection is Connecting) {
+      final awaitingPermission = connection is PermissionPending;
+      workflow = _buildProgress(
+        title: awaitingPermission ? 'Allow USB access' : 'Connecting to camera',
+        message: awaitingPermission
+            ? 'Approve the Android USB access prompt to let the app connect to your camera.'
+            : 'Opening the camera USB connection…',
+        detail: awaitingPermission
+            ? 'Choose the A7R III and allow access when Android asks.'
+            : 'Please keep the OTG cable connected.',
+      );
     } else if (_workflowError != null ||
         m1.isFailed ||
         m2.isFailed ||
@@ -550,15 +578,6 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text('A7R III Extension'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh camera detection',
-            onPressed: _returning || m1.isRunning || m2.isRunning || m3.isRunning
-                ? null
-                : _refreshDevices,
-            icon: const Icon(LucideIcons.refreshCw),
-          ),
-        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
