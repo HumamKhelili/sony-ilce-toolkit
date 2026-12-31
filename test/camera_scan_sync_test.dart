@@ -14,11 +14,12 @@ class FakeCameraPlatformChannel implements CameraPlatformChannel {
 
   int permissionRequestCalls = 0;
   int openDeviceCalls = 0;
+  bool permissionGranted = true;
 
   @override
   Future<bool> requestUsbPermission(int deviceId) async {
     permissionRequestCalls++;
-    return true;
+    return permissionGranted;
   }
 
   @override
@@ -161,5 +162,40 @@ void main() {
     expect(fakeChannel.openDeviceCalls, 1);
     expect(find.text('Camera connected'), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
+  });
+
+  testWidgets('USB permission denial prevents opening the camera and explains retry',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final fakeChannel = FakeCameraPlatformChannel([
+      {
+        'deviceId': 1004,
+        'deviceName': 'Sony ILCE-7RM3',
+        'vendorId': 0x054C,
+        'productId': 0x0BFF,
+        'hasPermission': false,
+      }
+    ])..permissionGranted = false;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cameraPlatformChannelProvider.overrideWithValue(fakeChannel),
+        ],
+        child: const MaterialApp(home: CameraConnectionScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+
+    expect(fakeChannel.permissionRequestCalls, 1);
+    expect(fakeChannel.openDeviceCalls, 0);
+    expect(find.textContaining('USB access was not granted'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
   });
 }
