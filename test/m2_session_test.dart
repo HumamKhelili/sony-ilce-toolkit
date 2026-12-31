@@ -289,7 +289,7 @@ void main() {
       'event': 'm1StateChanged',
       'state': 'SERVICE_MODE_READY',
       'message': 'Service Mode connected.',
-      'deviceId': 2002,
+      'deviceId': 2001,
       'deviceName': 'Sony Service Mode',
       'vendorId': 0x054C,
       'productId': 0x0336,
