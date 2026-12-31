@@ -289,7 +289,7 @@ void main() {
     await tester.tap(find.text('See all features'));
     await tester.pumpAndSettle();
     expect(find.text('Upstream release v3.6.3'), findsOneWidget);
-    expect(find.text('Languages en / Chinese'), findsOneWidget);
+    expect(find.text('Languages English / Chinese'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
