@@ -22,6 +22,9 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   Object? startM2Error;
 
   @override
+  Future<bool> requestUsbPermission(int deviceId) async => true;
+
+  @override
   Future<List<Map<dynamic, dynamic>>> listUsbDevices() async => devices;
 
   @override
@@ -227,24 +230,24 @@ void main() {
     expect(notifier.state.isCancelled, isTrue);
   });
 
-  testWidgets('CameraConnectionScreen shows M2 probe controls and keeps StopSenser accessible across M2 states',
-      (WidgetTester tester) async {
+  testWidgets('single-screen workflow starts M2 automatically after Service Mode is ready', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
     final platform = _FakePlatformChannel()
       ..devices = [
         {
           'deviceId': 2001,
-          'deviceName': 'Sony Service Mode (0x0336)',
+          'deviceName': 'Sony Service Mode',
           'vendorId': 0x054C,
           'productId': 0x0336,
+          'hasPermission': true,
         },
       ];
     final events = _FakeEventChannel();
     addTearDown(events.close);
-
     final container = ProviderContainer(
       overrides: [
         cameraPlatformChannelProvider.overrideWithValue(platform),
@@ -252,14 +255,13 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-
     container.read(cameraProvider.notifier).applyServiceModeConnected(
-          deviceId: 2001,
-          deviceName: 'Sony Service Mode (0x0336)',
-          vendorId: 0x054C,
-          productId: 0x0336,
-          fileDescriptor: 42,
-        );
+      deviceId: 2001,
+      deviceName: 'Sony Service Mode',
+      vendorId: 0x054C,
+      productId: 0x0336,
+      fileDescriptor: 42,
+    );
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -269,48 +271,29 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Run M2 Read-Only Probe'), findsOneWidget);
-    expect(find.text('Return to Normal USB Mode'), findsOneWidget);
-
-    await tester.tap(find.text('Run M2 Read-Only Probe'));
-    await tester.pump();
+    expect(find.text('Check compatibility'), findsOneWidget);
+    await tester.tap(find.text('Check compatibility'));
+    await tester.pumpAndSettle();
     expect(platform.startM2Calls, 1);
 
-    // Running state hides mutating buttons and displays Cancel Probe.
     events.controller.add({
       'event': 'm2StateChanged',
       'state': 'AUTHENTICATING',
-      'message': 'Authenticating Service Mode terminal...',
+      'message': 'Authenticating camera session…',
     });
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('Cancel Probe'), findsOneWidget);
-    expect(find.text('Run M2 Read-Only Probe'), findsNothing);
-    expect(find.text('Return to Normal USB Mode'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Checking compatibility'), findsOneWidget);
 
-    // READY state shows parsed runtime report and keeps StopSenser visible.
     events.controller.add(_readyEventMap());
     await tester.pumpAndSettle();
-    expect(find.text('M2 Read-Only Probe (READY)'), findsOneWidget);
-    expect(find.text('ILCE-7RM3 (ProductInfo(1,1))'), findsOneWidget);
-    expect(find.text('37113_08.2019110603'), findsOneWidget);
-    expect(find.text('Build: 37113_08.2019110603'), findsOneWidget);
-    expect(find.text('Already open (reused)'), findsOneWidget);
-    expect(find.text('OK (M2_PING_OK)'), findsOneWidget);
-    expect(find.text('Sample non-fatal warning'), findsOneWidget);
-    expect(find.text('Return to Normal USB Mode'), findsOneWidget);
+    expect(find.text('Camera ready'), findsOneWidget);
+    expect(find.text('CHOOSE YOUR FLAVOR'), findsOneWidget);
+    expect(find.text('Full'), findsOneWidget);
 
-    // FAILED state displays error code and still keeps StopSenser accessible.
-    events.controller.add({
-      'event': 'm2StateChanged',
-      'state': 'FAILED',
-      'message': 'Terminal auth rejected.',
-      'errorCode': 'AUTH_FAILED',
-      'deviceId': 2001,
-    });
+    await tester.tap(find.text('Details'));
     await tester.pumpAndSettle();
-    expect(find.text('M2 Read-Only Probe (FAILED)'), findsOneWidget);
-    expect(find.text('Code: AUTH_FAILED'), findsOneWidget);
-    expect(find.text('Return to Normal USB Mode'), findsOneWidget);
+    expect(find.text('Connection diagnostics'), findsOneWidget);
+    expect(find.textContaining('ILCE-7RM3'), findsOneWidget);
+    expect(find.textContaining('PING: OK'), findsOneWidget);
   });
 }
