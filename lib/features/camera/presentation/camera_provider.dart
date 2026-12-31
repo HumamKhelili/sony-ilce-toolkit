@@ -98,7 +98,11 @@ class CameraNotifier extends StateNotifier<CameraConnectionState> {
           manufacturerName: isSony ? 'Sony Corporation' : 'Generic',
           productName: name,
           isSonyCamera: isSony,
-          hasPermission: true,
+          hasPermission: map['hasPermission'] as bool? ?? false,
+          serialNumber: map['serialNumber'] as String?,
+          manufacturerName: map['manufacturerName'] as String? ??
+              (isSony ? 'Sony Corporation' : 'Generic'),
+          productName: map['productName'] as String? ?? name,
           firmware: const CameraFirmware(
             version: 'Unknown',
             compatibilityStatus: CompatibilityStatus.unknown,
@@ -131,6 +135,26 @@ class CameraNotifier extends StateNotifier<CameraConnectionState> {
       AppLogger.e('Failed to list USB devices', error: e, stackTrace: st);
       state = ConnectionErrorState('LIST_ERROR', e.toString());
     }
+  }
+
+  Future<void> connectDevice(CameraDevice device) async {
+    if (!device.hasPermission) {
+      state = PermissionPending(device.deviceId);
+      try {
+        final granted = await _platformChannel.requestUsbPermission(device.deviceId);
+        if (!granted) {
+          state = const ConnectionErrorState(
+            'PERMISSION_DENIED',
+            'USB access was not granted. Allow access in the Android prompt and try again.',
+          );
+          return;
+        }
+      } catch (e) {
+        state = ConnectionErrorState('PERMISSION_REQUEST_FAILED', e.toString());
+        return;
+      }
+    }
+    await openDevice(device.deviceId);
   }
 
   Future<void> openDevice(int deviceId) async {
@@ -179,9 +203,19 @@ class CameraNotifier extends StateNotifier<CameraConnectionState> {
     try {
       final status = await _platformChannel.getConnectionStatus();
       final isConnected = status['isConnected'] as bool? ?? false;
-      if (!isConnected && state is Connected) {
-        state = const Disconnected();
+      if (!isConnected) {
+        if (state is Connected) state = const Disconnected();
+        return;
       }
+      final deviceId = (status['deviceId'] as num?)?.toInt();
+      if (deviceId == null) return;
+      state = Connected(
+        deviceId: deviceId,
+        deviceName: status['deviceName'] as String? ?? 'Sony camera',
+        vendorId: (status['vendorId'] as num?)?.toInt() ?? 0,
+        productId: (status['productId'] as num?)?.toInt() ?? 0,
+        fileDescriptor: (status['fileDescriptor'] as num?)?.toInt(),
+      );
     } catch (e) {
       AppLogger.w('Failed to get connection status: $e');
     }
@@ -217,6 +251,18 @@ class M1Notifier extends StateNotifier<M1SwitchStatus> {
   M1Notifier(this._platformChannel, this._eventChannel, this._cameraNotifier)
       : super(const M1SwitchStatus()) {
     _listenEvents();
+    unawaited(syncStatus());
+  }
+
+  Future<void> syncStatus() async {
+    try {
+      final map = await _platformChannel.getM1Status();
+      if (mounted && map.isNotEmpty) {
+        state = M1SwitchStatus.fromMap(map);
+      }
+    } catch (e) {
+      AppLogger.w('Failed to sync M1 status: $e');
+    }
   }
 
   void _listenEvents() {
@@ -263,29 +309,37 @@ class M1Notifier extends StateNotifier<M1SwitchStatus> {
     );
   }
 
-  Future<void> startM1Switch() async {
+  Future<bool> startM1Switch() async {
     try {
-      await _platformChannel.startM1Switch();
+      final result = await _platformChannel.startM1Switch();
+      return result['accepted'] == true;
     } catch (e, st) {
       AppLogger.e('Failed to start M1 Service Mode switch', error: e, stackTrace: st);
-      state = M1SwitchStatus(
-        state: 'FAILED',
-        message: e.toString(),
-        errorCode: 'M1_START_ERROR',
-      );
+      if (mounted) {
+        state = M1SwitchStatus(
+          state: 'FAILED',
+          message: e.toString(),
+          errorCode: 'M1_START_ERROR',
+        );
+      }
+      return false;
     }
   }
 
-  Future<void> startReturnToNormalUsbMode() async {
+  Future<bool> startReturnToNormalUsbMode() async {
     try {
-      await _platformChannel.startReturnToNormalUsbMode();
+      final result = await _platformChannel.startReturnToNormalUsbMode();
+      return result['accepted'] == true;
     } catch (e, st) {
       AppLogger.e('Failed to start Return to Normal USB Mode', error: e, stackTrace: st);
-      state = M1SwitchStatus(
-        state: 'FAILED',
-        message: e.toString(),
-        errorCode: 'M1_STOP_ERROR',
-      );
+      if (mounted) {
+        state = M1SwitchStatus(
+          state: 'FAILED',
+          message: e.toString(),
+          errorCode: 'M1_STOP_ERROR',
+        );
+      }
+      return false;
     }
   }
 
