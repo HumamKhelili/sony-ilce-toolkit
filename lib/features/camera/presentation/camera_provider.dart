@@ -95,8 +95,6 @@ class CameraNotifier extends StateNotifier<CameraConnectionState> {
           vendorIdHex: '0x${vendorId.toRadixString(16).padLeft(4, '0').toUpperCase()}',
           productId: productId,
           productIdHex: '0x${productId.toRadixString(16).padLeft(4, '0').toUpperCase()}',
-          manufacturerName: isSony ? 'Sony Corporation' : 'Generic',
-          productName: name,
           isSonyCamera: isSony,
           hasPermission: map['hasPermission'] as bool? ?? false,
           serialNumber: map['serialNumber'] as String?,
