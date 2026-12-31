@@ -1523,7 +1523,7 @@ class _ValidationLabel extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(30)),
       child: Text(
-        validated ? 'Camera tested' : 'Not camera-tested',
+        validated ? 'Userspace tested' : 'Not camera-tested',
         style: theme.textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w700),
       ),
     );
