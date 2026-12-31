@@ -283,7 +283,9 @@ void main() {
     expect(find.text('Camera connected'), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
     await tester.tap(find.text('Start'));
-    await tester.pumpAndSettle();
+    // M1 is an asynchronous native USB task; remain in progress until the
+    // native EventChannel reports the first transition state.
+    await tester.pump(const Duration(milliseconds: 250));
     expect(platform.startM1Calls, 1);
     expect(platform.startM2Calls, 0);
 
