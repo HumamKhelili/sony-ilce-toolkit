@@ -322,6 +322,11 @@ void main() {
     await tester.tap(find.text('Compatibility'));
     await tester.pumpAndSettle();
     expect(find.textContaining('ILCE-7RM3'), findsOneWidget);
-    expect(find.textContaining('PING: OK'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is SelectableText && widget.data == 'PING: OK',
+      ),
+      findsOneWidget,
+    );
   });
 }
