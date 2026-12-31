@@ -78,12 +78,23 @@ The earlier `legacy_en` M3 v1 userspace payload has documented physical validati
 
 ---
 
-## 3. Bundled Payload Status
-- **File:** `assets/payloads/demo_native_tab7_ram_en.so`
-- **Size:** 469,500 bytes
-- **SHA-256:** `5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A`
-- **Upstream Commit:** `14108e6af05f4d2362d2b538cb6fdc114e3b24c3`
-- **Status:** Integrity-checked locally via `ExtensionPayloadManager`. **NOT uploaded, staged, or loaded on hardware.**
+## 3. Bundled Payload & Upstream v3.6.3 Asset Status
+- **Upstream Release:** `Kevin2651486613/a7r3-ram-extension-menu` **v3.6.3** (`0579468d6981087d11c5e4468d4e129fd9177eb4`)
+- **Bundled Payloads & Prebuilt Libraries (`assets/payloads/`):**
+  - `demo_native_tab7_ram.so` (Full): **1,113,712 B**, SHA-256 `0186e5f591df13bed4ce9fbe82b039d9ed372ad414b77ac7939078fce9114f98`
+  - `PLUGIN_LITE.SO` (Lite): **679,180 B**, SHA-256 `bd066dd41854e7c385f6b53705b7931b809c66dbf5879f56d72daf969ad55950`
+  - `PLUGIN_PHOTO.SO` (Photo): **974,320 B**, SHA-256 `f23548bde96799da2ff80e3a3be9c0e171d11beaaaefbefab1d72534d2144783`
+  - `PLUGIN_VIDEO.SO` (Video): **759,528 B**, SHA-256 `c966f6d5b4ae001dd5fbc5bb32a40fcb12b814cb063b51ed78d7afc42cce24af`
+  - `a7r3_loader_preload.so`: **13,776 B**, SHA-256 `bdc0cf60c7b85d07c12e551f2ba77e5b4c2486701d29fc65025edeb64f4d99b4`
+- **Kernel Modules (`assets/payloads/`):**
+  - `a7r3_fl4.ko` (Main Flash): **51,088 B**, SHA-256 `9338ea669d66ce34132180009c6f2b6cc752115624c1bb97aebc70bc01565513`
+  - `a7r3_dma.ko` (DMA Helper): **10,512 B**, SHA-256 `509616becf13c3ae17f609e8c7899ee8a5f1294f5874c44f1288e6bce4e61840`
+  - `a7r3_lut_probe.ko` (LUT Probe): **7,824 B**, SHA-256 `e294272203c48df4db0fd8b8636350725b2db7f27209726fccb37a8169ddcd79`
+- **Supporting Assets & Look Tables (`assets/payloads/`):**
+  - `default-18.bin`: **38,832 B**, SHA-256 `10324993f97fbacf9772739eb8afb8ac84bbd7f244bb5510ac8b588d3d13484f`
+  - `dual_hud_payload.bin`: **2,392 B**, SHA-256 `9f3218d5231a5b78fa5cfb8976db480b2527e5e919cf2d6ae4ae13b064ec4bc1`
+  - `a7r3-log-rec709.zplook`: **18,256 B**, SHA-256 `3a8123155be4db52a06dea03e0f625c84a107ab94feac59ca5c4038ecc3b9eaa`
+- **Status:** Integrated into Flutter asset bundle (`assets/payloads/`) and integrity-checked locally. Native registry updated to support v3.6.3 release set.
 
 ---
 
