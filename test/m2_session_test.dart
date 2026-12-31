@@ -19,6 +19,8 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   int startM2Calls = 0;
   int cancelM2Calls = 0;
   int returnToNormalCalls = 0;
+  int startM1Calls = 0;
+  Map<dynamic, dynamic> connectionStatus = {'isConnected': false};
   Object? startM2Error;
 
   @override
@@ -41,13 +43,16 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   Future<Map<dynamic, dynamic>> closeUsbDevice() async => {'success': true};
 
   @override
-  Future<Map<dynamic, dynamic>> getConnectionStatus() async => {'isConnected': false};
+  Future<Map<dynamic, dynamic>> getConnectionStatus() async => connectionStatus;
 
   @override
   Future<Map<dynamic, dynamic>> getPlatformInfo() async => {};
 
   @override
-  Future<Map<dynamic, dynamic>> startM1Switch() async => {'accepted': true};
+  Future<Map<dynamic, dynamic>> startM1Switch() async {
+    startM1Calls++;
+    return {'accepted': true};
+  }
 
   @override
   Future<Map<dynamic, dynamic>> startReturnToNormalUsbMode() async {
@@ -230,19 +235,27 @@ void main() {
     expect(notifier.state.isCancelled, isTrue);
   });
 
-  testWidgets('single-screen workflow starts M2 automatically after Service Mode is ready', (WidgetTester tester) async {
+  testWidgets('Start runs M1 then automatically starts M2 after Service Mode appears', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final platform = _FakePlatformChannel()
+      ..connectionStatus = {
+        'isConnected': true,
+        'deviceId': 2001,
+        'deviceName': 'Sony Mass Storage',
+        'vendorId': 0x054C,
+        'productId': 0x0BFF,
+        'fileDescriptor': 41,
+      }
       ..devices = [
         {
           'deviceId': 2001,
-          'deviceName': 'Sony Service Mode',
+          'deviceName': 'Sony Mass Storage',
           'vendorId': 0x054C,
-          'productId': 0x0336,
+          'productId': 0x0BFF,
           'hasPermission': true,
         },
       ];
@@ -255,13 +268,6 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    container.read(cameraProvider.notifier).applyServiceModeConnected(
-      deviceId: 2001,
-      deviceName: 'Sony Service Mode',
-      vendorId: 0x054C,
-      productId: 0x0336,
-      fileDescriptor: 42,
-    );
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -271,17 +277,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Check compatibility'), findsOneWidget);
-    await tester.tap(find.text('Check compatibility'));
+    expect(find.text('Camera connected'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
+    await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
-    expect(platform.startM2Calls, 1);
+    expect(platform.startM1Calls, 1);
+    expect(platform.startM2Calls, 0);
 
+    // M1 has switched the camera and a new USB identity has been published.
     events.controller.add({
-      'event': 'm2StateChanged',
-      'state': 'AUTHENTICATING',
-      'message': 'Authenticating camera session…',
+      'event': 'm1StateChanged',
+      'state': 'SERVICE_MODE_READY',
+      'message': 'Service Mode connected.',
+      'deviceId': 2002,
+      'deviceName': 'Sony Service Mode',
+      'vendorId': 0x054C,
+      'productId': 0x0336,
+      'fileDescriptor': 42,
     });
     await tester.pumpAndSettle();
+
+    expect(platform.startM2Calls, 1);
     expect(find.text('Checking compatibility'), findsOneWidget);
 
     events.controller.add(_readyEventMap());
