@@ -24,6 +24,9 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   int cancelM3Calls = 0;
 
   @override
+  Future<bool> requestUsbPermission(int deviceId) async => true;
+
+  @override
   Future<List<Map<dynamic, dynamic>>> listUsbDevices() async => devices;
 
   @override
