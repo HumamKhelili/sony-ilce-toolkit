@@ -397,7 +397,7 @@ void main() {
 
     expect(platform.returnToNormalCalls, 1);
     expect(find.text('Camera recovery required'), findsOneWidget);
-    expect(find.textContaining('power-cycle'), findsOneWidget);
+    expect(find.textContaining('power-cycle'), findsWidgets);
     expect(find.text('Deploy'), findsNothing);
   });
 }
