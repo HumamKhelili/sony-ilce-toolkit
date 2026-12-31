@@ -18,6 +18,7 @@ import com.example.myapplication.camera.M3TransportFactory
 import com.example.myapplication.camera.M3Validation
 import com.example.myapplication.camera.M3ValidationException
 import com.example.myapplication.camera.PayloadTransportMode
+import com.example.myapplication.camera.PayloadValidationStatus
 import com.example.myapplication.camera.SenserEndpointInfo
 import com.example.myapplication.camera.SenserEndpointSelection
 import com.example.myapplication.camera.SenserFileTransfer
