@@ -18,6 +18,9 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   Map<dynamic, dynamic> initialM3Status = {};
   Map<dynamic, dynamic> cancelM3Response = {'cancelAccepted': true};
   int startM3Calls = 0;
+  int returnToNormalCalls = 0;
+  String? lastPayloadId;
+  List<Map<dynamic, dynamic>> payloadCatalogue = _sampleNativeCatalogue();
   bool? lastConfirmed;
   bool? lastOpenAfterDeploy;
   Object? startM3Error;
@@ -59,8 +62,10 @@ class _FakePlatformChannel implements CameraPlatformChannel {
   Future<Map<dynamic, dynamic>> startM1Switch() async => {'accepted': true};
 
   @override
-  Future<Map<dynamic, dynamic>> startReturnToNormalUsbMode() async =>
-      {'accepted': true, 'state': 'STOPPING_SERVICE_MODE'};
+  Future<Map<dynamic, dynamic>> startReturnToNormalUsbMode() async {
+    returnToNormalCalls++;
+    return {'accepted': true, 'state': 'STOPPING_SERVICE_MODE'};
+  }
 
   @override
   Future<Map<dynamic, dynamic>> cancelM1Switch() async => {};
@@ -87,13 +92,14 @@ class _FakePlatformChannel implements CameraPlatformChannel {
     startM3Calls++;
     lastConfirmed = userConfirmedMutations;
     lastOpenAfterDeploy = openAfterDeploy;
+    lastPayloadId = payloadId;
     final err = startM3Error;
     if (err != null) throw err;
     return {'accepted': true, 'state': 'VALIDATING_LOCAL_SO'};
   }
 
   @override
-  Future<List<Map<dynamic, dynamic>>> listM3Payloads() async => const [];
+  Future<List<Map<dynamic, dynamic>>> listM3Payloads() async => payloadCatalogue;
 
   @override
   Future<Map<dynamic, dynamic>> cancelM3Deploy() async {
@@ -225,7 +231,7 @@ void main() {
     expect(notifier.state.isPoisonedRebootRequired, isTrue);
   });
 
-  testWidgets('CameraConnectionScreen gates M3 deploy behind confirmation modal and shows poisoned state',
+  testWidgets('guided screen previews a flavor, requires fresh disclosure, and recovers after poison',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 1800);
     tester.view.devicePixelRatio = 1.0;
@@ -237,14 +243,14 @@ void main() {
       ..devices = [
         {
           'deviceId': 2001,
-          'deviceName': 'Sony Service Mode (0x0336)',
+          'deviceName': 'Sony Service Mode',
           'vendorId': 0x054C,
           'productId': 0x0336,
+          'hasPermission': true,
         },
       ];
     final events = _FakeEventChannel();
     addTearDown(events.close);
-
     final container = ProviderContainer(
       overrides: [
         cameraPlatformChannelProvider.overrideWithValue(platform),
@@ -254,12 +260,12 @@ void main() {
     addTearDown(container.dispose);
 
     container.read(cameraProvider.notifier).applyServiceModeConnected(
-          deviceId: 2001,
-          deviceName: 'Sony Service Mode (0x0336)',
-          vendorId: 0x054C,
-          productId: 0x0336,
-          fileDescriptor: 42,
-        );
+      deviceId: 2001,
+      deviceName: 'Sony Service Mode',
+      vendorId: 0x054C,
+      productId: 0x0336,
+      fileDescriptor: 42,
+    );
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -269,26 +275,42 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Deploy M3 RAM Addon'), findsOneWidget);
-    await tester.tap(find.text('Deploy M3 RAM Addon'));
+    expect(find.text('Camera ready'), findsOneWidget);
+    expect(find.text('Full'), findsOneWidget);
+    expect(find.text('Video'), findsOneWidget);
+    expect(find.text('Photo'), findsOneWidget);
+    expect(find.text('Lite'), findsOneWidget);
+
+    await tester.tap(find.text('Full'));
+    await tester.pumpAndSettle();
+    expect(find.text('Full (v3.6.3)'), findsOneWidget);
+    expect(find.text('See all features'), findsOneWidget);
+
+    await tester.tap(find.text('See all features'));
+    await tester.pumpAndSettle();
+    expect(find.text('Upstream release v3.6.3'), findsOneWidget);
+    expect(find.text('Languages en / Chinese'), findsOneWidget);
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Confirm M3 Pure-RAM Deploy'), findsOneWidget);
-    final disabledBtn = tester.widget<ElevatedButton>(
-      find.widgetWithText(ElevatedButton, 'Confirm & Deploy'),
-    );
-    expect(disabledBtn.onPressed, isNull);
+    await tester.tap(find.text('Select this flavor'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deploy'), findsOneWidget);
 
-    final confirmCb = find.text('I understand these RAM/tmpfs mutations and want to run M3 once.');
-    await tester.ensureVisible(confirmCb);
-    await tester.tap(confirmCb);
+    await tester.tap(find.text('Deploy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Before you deploy'), findsOneWidget);
+    final confirmLabel = find.text('I understand these risks and authorize this deployment once.');
+    await tester.ensureVisible(confirmLabel);
+    await tester.tap(confirmLabel);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Confirm & Deploy'));
+    await tester.tap(find.text('Accept & Deploy'));
     await tester.pumpAndSettle();
     expect(platform.startM3Calls, 1);
     expect(platform.lastConfirmed, isTrue);
     expect(platform.lastOpenAfterDeploy, isFalse);
+    expect(platform.lastPayloadId, 'v363_full');
 
     events.controller.add({
       'event': 'm3StateChanged',
@@ -300,8 +322,9 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('POISONED_REBOOT_REQUIRED: power-cycle'), findsOneWidget);
-    expect(find.text('Deploy M3 RAM Addon'), findsNothing);
-    expect(find.text('Return to Normal USB Mode'), findsOneWidget);
+    expect(platform.returnToNormalCalls, 1);
+    expect(find.text('Camera recovery required'), findsOneWidget);
+    expect(find.textContaining('power-cycle'), findsOneWidget);
+    expect(find.text('Deploy'), findsNothing);
   });
 }
