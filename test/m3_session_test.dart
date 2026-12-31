@@ -348,7 +348,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Upstream release v3.6.3'), findsOneWidget);
     expect(find.text('Dual HUD: electronic level + histogram'), findsOneWidget);
+    expect(find.textContaining('userspace extension only'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
     expect(find.textContaining('requires optional kernel module'), findsWidgets);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1600));
+    await tester.pumpAndSettle();
     expect(find.text('Background FTP upload'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
