@@ -298,6 +298,7 @@ void main() {
       'productId': 0x0336,
       'fileDescriptor': 42,
     });
+    await tester.pump();
     expect(platform.startM2Calls, 1);
     events.controller.add({
       'event': 'm2StateChanged',
