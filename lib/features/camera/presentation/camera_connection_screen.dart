@@ -149,6 +149,11 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
     setState(() {
       _workflowError = null;
       _restoreError = null;
+      if (_returnVerifiedAfterFailure) {
+        _deploymentFailure = null;
+        _returnVerifiedAfterFailure = false;
+        _deployAccepted = false;
+      }
     });
     await ref.read(cameraProvider.notifier).listDevices();
   }
