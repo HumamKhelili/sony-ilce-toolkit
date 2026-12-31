@@ -226,6 +226,10 @@ class UsbCameraPlugin(private val context: Context) :
                     result.success(status)
                 }
 
+                "getUsbOperationStatus" -> {
+                    result.success(mapOf("busy" to usbOpBusy.get()))
+                }
+
                 "startM1Switch" -> {
                     if (!acquireUsbOperationSlot(result)) return
                     submitUsbTask(
