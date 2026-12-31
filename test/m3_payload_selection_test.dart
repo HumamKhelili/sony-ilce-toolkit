@@ -83,31 +83,13 @@ List<Map<String, dynamic>> _sampleNativeCatalogue() => [
         'sha256': '0186E5F591DF13BED4CE9FBE82B039D9ED372AD414B77AC7939078FCE9114F98',
         'buildProfile': 'full_upstream_v363',
         'features': ['upstream_v363_full', 'i18n_en_zh', 'usb_raw_out_default_off'],
-        'description': 'Official upstream v3.6.3 prebuilt Full payload.',
+        'description': 'Official upstream v3.6.3 prebuilt Full payload; physically validated on ILCE-7RM3 FW 3.10.',
         'transportMode': 'MULTI_CHUNK',
         'requiresKernelModule': false,
         'kernelModuleAvailable': true,
         'kernelModuleSizeBytes': 51088,
         'lutBundleAvailable': true,
         'dualHudAvailable': false,
-        'compatibility': 'ILCE-7RM3 (FW 3.10)',
-        'validationStatus': 'BUNDLED_NOT_CAMERA_TESTED',
-      },
-      {
-        'id': 'legacy_en',
-        'releaseVersion': 'legacy_3_10',
-        'displayName': 'Legacy EN (M3 v1)',
-        'sizeBytes': 469500,
-        'sha256': '5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A',
-        'buildProfile': 'legacy_en_ram_v1',
-        'features': ['english_ui', 'ram_extension_menu_v1'],
-        'description': 'Legacy M3 v1 baseline payload.',
-        'transportMode': 'SINGLE_CHUNK',
-        'requiresKernelModule': false,
-        'kernelModuleAvailable': false,
-        'kernelModuleSizeBytes': null,
-        'lutBundleAvailable': true,
-        'dualHudAvailable': true,
         'compatibility': 'ILCE-7RM3 (FW 3.10)',
         'validationStatus': 'PHYSICALLY_VALIDATED',
       },
@@ -124,8 +106,9 @@ void main() {
     );
     await notifier.refreshCatalogue();
 
-    expect(notifier.state.catalogue.length, 2);
-    expect(notifier.state.selectedPayloadId, kM3DefaultPayloadId);
+    expect(notifier.state.catalogue.length, 1);
+    expect(notifier.state.selectedPayloadId, 'v363_full');
+    expect(kM3DefaultPayloadId, 'v363_full');
     expect(notifier.state.selectedDescriptor?.isPhysicallyValidated, true);
     expect(fake.startM3Calls, 0);
 
@@ -136,13 +119,15 @@ void main() {
     expect(notifier.state.selectedDescriptor?.kernelModuleAvailable, true);
     expect(fake.startM3Calls, 0);
 
-    // Unknown ID rejected
+    // Retired and arbitrary IDs are rejected; selection never triggers deployment.
+    expect(notifier.selectPayload('legacy_en'), false);
     expect(notifier.selectPayload('../bad'), false);
     expect(notifier.state.selectedPayloadId, 'v363_full');
+    expect(fake.startM3Calls, 0);
 
-    // Selection locked while deployment is active
+    // Selection locked while deployment is active, even for the registered ID.
     deployRunning = true;
-    expect(notifier.selectPayload('legacy_en'), false);
+    expect(notifier.selectPayload('v363_full'), false);
     expect(notifier.state.selectedPayloadId, 'v363_full');
   });
 
@@ -172,8 +157,8 @@ void main() {
 
     // Native rejection preserves exact errorCode and payloadId
     fakePlatform.startM3Error = PlatformException(
-      code: 'KMOD_UNAVAILABLE_FOR_RELEASE_SET',
-      message: 'Kernel module unavailable for legacy_3_10',
+      code: 'UNKNOWN_PAYLOAD_ID',
+      message: "Unknown or disallowed payloadId 'legacy_en'",
     );
     final rejected = await m3.startM3Deploy(
       userConfirmedMutations: true,
@@ -183,7 +168,7 @@ void main() {
     expect(rejected, false);
     final status = container.read(m3StatusProvider);
     expect(status.isFailed, true);
-    expect(status.errorCode, 'KMOD_UNAVAILABLE_FOR_RELEASE_SET');
+    expect(status.errorCode, 'UNKNOWN_PAYLOAD_ID');
     expect(status.payloadId, 'legacy_en');
   });
 
