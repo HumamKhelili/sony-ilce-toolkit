@@ -400,13 +400,14 @@ class M2Notifier extends StateNotifier<M2SessionStatus> {
     }
   }
 
-  Future<void> startM2Probe() async {
+  Future<bool> startM2Probe() async {
     try {
-      await _platformChannel.startM2Probe();
+      final result = await _platformChannel.startM2Probe();
+      return result['accepted'] == true;
     } on PlatformException catch (e, st) {
       AppLogger.w('M2 probe rejected [${e.code}]: ${e.message}');
       if (e.code == 'M2_ALREADY_IN_PROGRESS' || e.code == 'USB_OPERATION_IN_PROGRESS') {
-        return;
+        return false;
       }
       AppLogger.e('Failed to start M2 read-only probe', error: e, stackTrace: st);
       if (mounted) {
@@ -416,6 +417,7 @@ class M2Notifier extends StateNotifier<M2SessionStatus> {
           errorCode: e.code,
         );
       }
+      return false;
     } catch (e, st) {
       AppLogger.e('Failed to start M2 read-only probe', error: e, stackTrace: st);
       if (mounted) {
@@ -425,6 +427,7 @@ class M2Notifier extends StateNotifier<M2SessionStatus> {
           errorCode: 'M2_START_ERROR',
         );
       }
+      return false;
     }
   }
 
