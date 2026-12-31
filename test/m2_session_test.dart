@@ -298,9 +298,14 @@ void main() {
       'productId': 0x0336,
       'fileDescriptor': 42,
     });
-    await tester.pumpAndSettle();
-
     expect(platform.startM2Calls, 1);
+    events.controller.add({
+      'event': 'm2StateChanged',
+      'state': 'AUTHENTICATING',
+      'message': 'Authenticating camera session…',
+      'deviceId': 2001,
+    });
+    await tester.pumpAndSettle();
     expect(find.text('Checking compatibility'), findsOneWidget);
 
     events.controller.add(_readyEventMap());
