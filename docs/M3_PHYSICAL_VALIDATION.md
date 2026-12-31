@@ -1,8 +1,9 @@
 # M3 & M3.5 Physical Validation Report — Sony ILCE-7RM3
 
+* **Upstream v3.6.3 Full Payload Physical Validation (PASSED):** The official upstream release **v3.6.3** prebuilt `demo_native_tab7_ram.so` (**1,113,712 bytes**, SHA-256 `0186e5f591df13bed4ce9fbe82b039d9ed372ad414b77ac7939078fce9114f98`) was **physically validated on target camera hardware (Sony ILCE-7RM3 FW 3.10)**. Multi-chunk Senser transport (2-chunk >1 MiB write), RAM staging in `/tmp_bt`, `dlopen` load into `im.elf`, and live LCD menu rendering passed on physical hardware. This payload is now officially adopted as our **primary Full flavor build** replacing the legacy 469.5 KB `demo_native_tab7_ram_en.so`.
 * **M3.5 Update:** A full deployment (including `a7r3_fl4.ko`, `default-18.bin`, and `dual_hud_payload.bin`) went successful using the latest release APK (`SONYILCE.apk`, size `17,467,952` bytes, SHA-256 `C0C822D5893AB79C44DCF92537A44BA38D08469521A1F1B7C57186037EB6B60D`) today at 15:29 GMT+1.
 * **Date:** 2026-12-23 (`10:09:35`–`10:13` CET)
-* **Status:** **PASSED (Userspace Pure-RAM v1)** — English `Extension Menu` rendered live on camera rear LCD directly from Android USB OTG with zero Python or PC in the loop.
+* **Status:** **PASSED (Userspace Pure-RAM v1 & Upstream v3.6.3 Full)** — English `Extension Menu` rendered live on camera rear LCD directly from Android USB OTG with zero Python or PC in the loop.
 * **Branch / Base Commit:** `feat/m3-pr5-ui-channel` @ `460ef10938478927f66e24648c2b5f0a93c38158` + the 8 runtime/test files committed immediately alongside this report (16 KiB bulk chunking, `df` unavailable fallback, `CameraEventChannel` stream caching, `usbDeviceAttached`/`usbDeviceDetached` refresh, and `M2TRACE` logging).
 * **Prior Anchors:**
   * **M1 Anchor:** `80ff40c93e025ff1cfa79036949ae5a15a9509ab` (`7r3tk.apk`, `17,297,549` bytes, SHA-256 `748C6EE327CAB7154B32217E356929D2F6F70F5CD0C483B79417C6EC55B91E1D`)

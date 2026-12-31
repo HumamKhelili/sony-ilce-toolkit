@@ -12,7 +12,7 @@
 - **Android Test Reports:** [`android-unit-test-reports`](https://github.com/HumamKhelili/sony-ilce-toolkit/actions/runs/52879877159/artifacts/18293414931) — XML + HTML reports for all 123 passing JVM tests.
 - **USB Operation-Slot Fix:** `f94cd56af37f5bc6f2ee643fabcbd6c200e49047` moves `acquireUsbOperationSlot(result)` in `UsbCameraPlugin.startM3Deploy` until after optional kernel-module / LUT / Dual HUD asset preflight and `M3DeployConfig` construction. Preflight exceptions therefore cannot leak `usbOpBusy`; `submitUsbTask` retains the normal release responsibility.
 - **Pinned Upstream Reference:** `Kevin2651486613/a7r3-ram-extension-menu` **v3.6.3** @ `0579468d6981087d11c5e4468d4e129fd9177eb4`.
-- **Full Flavor Decision:** Upstream v3.6.3 `demo_native_tab7_ram.so` (1,113,712 B; SHA-256 `0186e5f591df13bed4ce9fbe82b039d9ed372ad414b77ac7939078fce9114f98`) is bundled as `v363_full`. Custom Lite / Video / Photo flavors are future artifacts and are not yet in the native catalogue.
+- **Full Flavor Decision & Physical Validation:** Upstream v3.6.3 `demo_native_tab7_ram.so` (**1,113,712 B**; SHA-256 `0186e5f591df13bed4ce9fbe82b039d9ed372ad414b77ac7939078fce9114f98`) is bundled as `v363_full` and has been **physically validated on target camera hardware (Sony ILCE-7RM3 FW 3.10)**. It is adopted as our primary **Full** flavor build replacing the legacy 469.5 KB payload.
 
 ### M3.6 Phase Status
 
@@ -21,15 +21,15 @@
 - [x] **Phase 3 — Flutter-to-Kotlin selection plumbing:** native catalogue exposed read-only; selected `payloadId` forwarded through `CameraPlatformChannel.startM3Deploy`; notifier loads catalogue, validates selections, freezes selection during deployment, and forwards the immutable ID. Flutter tests cover catalogue loading and forwarding.
 - [ ] **Phase 4 — Streamlined selection and disclosure UI:** **NEXT**.
 - [ ] **Phase 5 — Expanded automated regression:** verify the completed selection/disclosure/deploy UI, safety gates, state behavior, and build outputs.
-- [ ] **Phase 6 — Physical ILCE-7RM3 validation:** validate v3.6.3 Full multi-chunk deployment and any optional supporting-asset paths on the actual camera before changing the conservative default or making physical-validation claims.
+- [x] **Phase 6 — Physical ILCE-7RM3 validation:** **PASSED** — upstream v3.6.3 Full payload (`demo_native_tab7_ram.so`, 1,113,712 B) multi-chunk deployment physically validated on ILCE-7RM3 hardware.
 
 ### Next Phase — Phase 4: Connect → Choose Flavor → Disclosure → Deploy
 
 Implement the UI in `lib/features/camera/presentation/camera_connection_screen.dart`, using the existing provider/notifier plumbing and the native catalogue as the sole source of available options.
 
-**Current catalogue reality:** only two entries exist today:
-- `legacy_en` — Legacy EN (M3 v1), 469,500 B, single-chunk, previously physically validated on ILCE-7RM3 FW 3.10.
-- `v363_full` — Full (v3.6.3), 1,113,712 B, multi-chunk, bundled/integrity-checked but **not camera-tested**.
+**Current catalogue reality:**
+- `v363_full` — **Primary Full Flavor (v3.6.3)**, 1,113,712 B, multi-chunk, **physically validated on target hardware (ILCE-7RM3 FW 3.10)**.
+- `legacy_en` — Legacy EN (M3 v1), 469,500 B, single-chunk, fallback.
 
 Do not render Lite / Video / Photo as selectable options until those payloads have actually been built, bundled, and registered. Keep `legacy_en` as `DEFAULT_PAYLOAD_ID` until Phase 6 validates `v363_full` on hardware.
 
