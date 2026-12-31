@@ -53,12 +53,29 @@ jobs:
         with:
           gradle-version: '8.14'
 
-      # This repository has gradle-wrapper.properties but does not commit the
-      # wrapper scripts or wrapper JAR. Generate them from the pinned Gradle
-      # installation so both the unit tests and flutter build can use ./gradlew.
+      # Bootstrap the wrapper in an isolated, minimal Gradle project. Configuring
+      # the Android project here would trigger Android SDK/NDK installation even
+      # though wrapper generation itself does not need the Android toolchain.
       - name: Generate Gradle wrapper
-        working-directory: android
-        run: gradle wrapper --gradle-version 8.14 --distribution-type bin
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrapper_tmp="$(mktemp -d)"
+          trap 'rm -rf "$wrapper_tmp"' EXIT
+
+          printf "rootProject.name = 'wrapper-bootstrap'\\n" > "$wrapper_tmp/settings.gradle"
+          printf "// Minimal project used only to generate the Gradle wrapper.\\n" > "$wrapper_tmp/build.gradle"
+
+          (
+            cd "$wrapper_tmp"
+            gradle wrapper --gradle-version 8.14 --distribution-type all
+          )
+
+          mkdir -p android/gradle/wrapper
+          cp "$wrapper_tmp/gradlew" android/gradlew
+          cp "$wrapper_tmp/gradlew.bat" android/gradlew.bat
+          cp "$wrapper_tmp/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/gradle-wrapper.jar
+          chmod +x android/gradlew
 
       - name: Android JVM unit tests
         working-directory: android
