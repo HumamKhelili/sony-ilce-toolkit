@@ -18,6 +18,9 @@ class _SelectionFakePlatformChannel implements CameraPlatformChannel {
   Object? startM3Error;
 
   @override
+  Future<bool> requestUsbPermission(int deviceId) async => true;
+
+  @override
   Future<List<Map<dynamic, dynamic>>> listM3Payloads() async => catalogue;
 
   @override
