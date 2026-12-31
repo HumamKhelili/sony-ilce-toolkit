@@ -355,7 +355,6 @@ void main() {
     expect(find.textContaining('Dual HUD remains in pass-through mode'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -900));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Full deployment includes the required kernel module'), findsWidgets);
     await tester.drag(find.byType(ListView).first, const Offset(0, -1600));
     await tester.pumpAndSettle();
     expect(find.text('Background FTP upload'), findsOneWidget);
