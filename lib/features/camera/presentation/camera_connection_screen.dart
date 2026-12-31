@@ -196,7 +196,10 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
       return;
     }
     final current = ref.read(m2StatusProvider);
-    if (!force && (current.isRunning || isM2ReadyForM3(current))) {
+    final currentBelongsToCamera = current.deviceId == camera.deviceId;
+    if (!force &&
+        currentBelongsToCamera &&
+        (current.isRunning || isM2ReadyForM3(current))) {
       _m2StartedForConnection = true;
       return;
     }
@@ -980,6 +983,7 @@ class _CameraConnectionScreenState extends ConsumerState<CameraConnectionScreen>
       icon: LucideIcons.alertTriangle,
       title: 'Camera recovery required',
       isError: true,
+      detail: _restoreError,
       description:
           'The deployment may have left the camera process in an uncertain state. Fully power-cycle the camera (remove and reinsert the battery if needed) before attempting another deployment.',
       child: Column(
@@ -1625,7 +1629,11 @@ class _DeploymentDisclosureState extends State<_DeploymentDisclosure> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'The app will stage temporary files under /tmp_bt and load the selected extension into the camera’s running im.elf process.',
+                'The app applies a best-effort temporary wake lock, prepares /tmp_bt (including a temporary tmpfs remount up to 16 MiB when needed), stages helper files and the selected extension, then loads it into the camera’s running im.elf process.',
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'This run loads the userspace extension only. It does not load the optional kernel module or LUT support asset; features marked as requiring the optional kernel module will not be enabled by this deployment.',
               ),
               const SizedBox(height: 10),
               const Text(
@@ -1633,7 +1641,7 @@ class _DeploymentDisclosureState extends State<_DeploymentDisclosure> {
               ),
               const SizedBox(height: 10),
               const Text(
-                'The extension remains loaded until the camera is fully power-cycled. The app does not unload it with dlclose().',
+                'The app does not unload the extension with dlclose(). On the physically validated ILCE-7RM3 FW 3.10, a normal power OFF/ON did not clear the menu; a full cold power-cycle (power off, remove and reinsert the battery) is required to clear the RAM-loaded extension.',
               ),
               const SizedBox(height: 10),
               const Text(
