@@ -142,6 +142,27 @@ Map<String, dynamic> _readyM2Status({
       },
     };
 
+List<Map<dynamic, dynamic>> _sampleNativeCatalogue() => [
+      {
+        'id': 'v363_full',
+        'releaseVersion': 'v3.6.3',
+        'displayName': 'Full (v3.6.3)',
+        'sizeBytes': 1113712,
+        'sha256': '0186E5F591DF13BED4CE9FBE82B039D9ED372AD414B77AC7939078FCE9114F98',
+        'buildProfile': 'full_upstream_v363',
+        'features': ['upstream_v363_full', 'i18n_en_zh', 'usb_raw_out_default_off'],
+        'description': 'Official upstream v3.6.3 Full payload.',
+        'transportMode': 'MULTI_CHUNK',
+        'requiresKernelModule': false,
+        'kernelModuleAvailable': true,
+        'kernelModuleSizeBytes': 51088,
+        'lutBundleAvailable': true,
+        'dualHudAvailable': false,
+        'compatibility': 'ILCE-7RM3 (FW 3.10)',
+        'validationStatus': 'PHYSICALLY_VALIDATED',
+      },
+    ];
+
 void main() {
   test('isM2ReadyForM3 enforces ILCE-7RM3, compatible, firmwareVerified, and PING OK', () {
     expect(isM2ReadyForM3(M2SessionStatus.fromMap(_readyM2Status())), isTrue);
@@ -306,6 +327,14 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Accept & Deploy'));
+    events.controller.add({
+      'event': 'm3StateChanged',
+      'state': 'UPLOADING_PAYLOAD',
+      'message': 'Uploading selected extension…',
+      'cancelAllowed': true,
+      'payloadId': 'v363_full',
+      'releaseVersion': 'v3.6.3',
+    });
     await tester.pumpAndSettle();
     expect(platform.startM3Calls, 1);
     expect(platform.lastConfirmed, isTrue);
