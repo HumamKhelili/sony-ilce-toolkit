@@ -48,12 +48,13 @@ class M3ValidationTest {
     }
 
     @Test
-    fun m3StateContainsAll18DesignStates() {
+    fun m3StateContainsAll19DesignStates() {
         val expected = listOf(
             "IDLE",
             "AWAITING_CONFIRMATION",
             "VALIDATING_LOCAL_SO",
             "PREPARING_TMPBT",
+            "LOADING_KERNEL_MODULE",
             "VERIFYING_TARGET_PROCESS",
             "UPLOADING_HELPERS",
             "UPLOADING_PAYLOAD",
