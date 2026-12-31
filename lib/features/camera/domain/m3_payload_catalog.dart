@@ -1,4 +1,4 @@
-const String kM3DefaultPayloadId = 'legacy_en';
+const String kM3DefaultPayloadId = 'v363_full';
 
 /// Read-only descriptor mirroring Kotlin `M3PayloadRegistry.ResolvedPayloadBundle.toCatalogueMap()`.
 /// Authoritative validation and release-set pairing always happen natively in Kotlin.

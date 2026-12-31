@@ -90,7 +90,7 @@ class M3OrchestratorTest {
     }
 
     private fun makePayload(): ByteArray {
-        val buf = ByteArray(M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES)
+        val buf = ByteArray(M3Validation.MIN_SO_BYTES)
         buf[0] = 0x7F; buf[1] = 'E'.code.toByte(); buf[2] = 'L'.code.toByte(); buf[3] = 'F'.code.toByte()
         buf[4] = 1; buf[5] = 1; buf[16] = 3; buf[18] = 40
         return buf

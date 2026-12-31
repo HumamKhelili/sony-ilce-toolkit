@@ -62,11 +62,7 @@ object M3Validation {
     /** Bounded logical FileControl payload cap including 4 B header + padded /tmp_bt filename overhead. */
     const val MAX_LOGICAL_FILE_CONTROL_BYTES = MAX_LOGICAL_UPLOAD_BYTES + 4096
 
-    // Legacy M3 v1 payload baseline constants (prefer M3PayloadRegistry for flavor resolution).
-    const val EXPECTED_PAYLOAD_SIZE_BYTES = 469500
-    const val EXPECTED_PAYLOAD_SHA256 =
-        "5CFC25D8917D77E74C11F0E68EDD03676D1D1675D4608FE31B5E3EBFF23CC70A"
-
+    // Payload size and SHA-256 expectations are release-specific and live in M3PayloadRegistry.
     // Pinned upstream v3.6.3 kernel module (a7r3_fl4.ko, commit 0579468).
     const val EXPECTED_KMOD_SIZE_BYTES = 51_088
     const val EXPECTED_KMOD_SHA256 = "9338EA669D66CE34132180009C6F2B6CC752115624C1BB97AEBC70BC01565513"

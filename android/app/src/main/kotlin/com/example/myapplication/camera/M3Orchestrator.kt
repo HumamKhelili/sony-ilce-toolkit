@@ -30,8 +30,11 @@ interface M3ExclusiveRunner {
 data class M3DeployConfig(
     /** Validated for hygiene; actual load slot is chosen dynamically via M3Validation.selectAddonSlot. */
     val remoteSoPath: String = "/tmp_bt/addon_ram.so",
-    val expectedSizeBytes: Int? = M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES,
-    val expectedSha256Hex: String? = M3Validation.EXPECTED_PAYLOAD_SHA256,
+    /** Defaults are resolved from the exact selected native catalogue entry. */
+    val payloadId: String = M3PayloadRegistry.DEFAULT_PAYLOAD_ID,
+    val releaseVersion: String? = M3PayloadRegistry.resolve(payloadId).releaseSet.releaseVersion,
+    val expectedSizeBytes: Int? = M3PayloadRegistry.resolve(payloadId).flavor.sizeBytes,
+    val expectedSha256Hex: String? = M3PayloadRegistry.resolve(payloadId).flavor.sha256Hex,
     val libcSvcOffset: Long = M3Validation.LIBC_SVC_OFF,
     val libdlDlopenOffset: Long = M3Validation.LIBDL_DLOPEN_OFF,
     val libdlDlerrorOffset: Long = M3Validation.LIBDL_DLERROR_OFF,
@@ -44,8 +47,6 @@ data class M3DeployConfig(
     val openAfterDeploy: Boolean = false,
     val verifyMd5: Boolean = true,
     val includeKernelModule: Boolean = false,
-    val payloadId: String = M3PayloadRegistry.DEFAULT_PAYLOAD_ID,
-    val releaseVersion: String? = null,
     val kmodBytes: ByteArray? = null,
     val kmodExpectedSizeBytes: Int? = M3Validation.EXPECTED_KMOD_SIZE_BYTES,
     val kmodExpectedSha256Hex: String? = M3Validation.EXPECTED_KMOD_SHA256,

@@ -76,9 +76,10 @@ data class ResolvedPayloadBundle(
 
 object M3PayloadRegistry {
     const val RELEASE_V363 = "v3.6.3"
-    const val RELEASE_LEGACY_310 = "legacy_3_10"
 
     const val PAYLOAD_ID_V363_FULL = "v363_full"
+    const val V363_FULL_SIZE_BYTES = 1_113_712
+    const val V363_FULL_SHA256 = "0186E5F591DF13BED4CE9FBE82B039D9ED372AD414B77AC7939078FCE9114F98"
 
     /**
      * Primary default payload for M3 deployment (v3.6.3 Full payload, physically validated on ILCE-7RM3).
@@ -117,8 +118,8 @@ object M3PayloadRegistry {
             releaseVersion = RELEASE_V363,
             displayName = "Full (v3.6.3)",
             assetPath = "assets/payloads/demo_native_tab7_ram.so",
-            sizeBytes = 1_113_712,
-            sha256Hex = "0186E5F591DF13BED4CE9FBE82B039D9ED372AD414B77AC7939078FCE9114F98",
+            sizeBytes = V363_FULL_SIZE_BYTES,
+            sha256Hex = V363_FULL_SHA256,
             buildProfile = "full_upstream_v363",
             features = listOf("upstream_v363_full", "i18n_en_zh", "usb_raw_out_default_off"),
             description = "Official upstream v3.6.3 prebuilt Full payload (2-chunk Senser transfer; EN/ZH; physically validated on ILCE-7RM3 FW 3.10).",

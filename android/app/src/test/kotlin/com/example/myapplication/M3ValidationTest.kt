@@ -2,6 +2,7 @@ package com.example.myapplication
 
 import com.example.myapplication.camera.M3State
 import com.example.myapplication.camera.M3Validation
+import com.example.myapplication.camera.M3PayloadRegistry
 import com.example.myapplication.camera.M3ValidationException
 import com.example.myapplication.camera.TmpbtMountAction
 import org.junit.Assert.assertEquals
@@ -309,13 +310,13 @@ class M3ValidationTest {
     fun verifyTmpfsMountAndCapacityGuardsFlashAndSize() {
         val ok = M3Validation.verifyTmpfsMountAndCapacity(
             "none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=16384k 0 0",
-            M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES,
+            M3PayloadRegistry.resolve(M3PayloadRegistry.DEFAULT_PAYLOAD_ID).flavor.sizeBytes,
         )
         org.junit.Assert.assertEquals(16384, ok)
 
         val noSize = M3Validation.verifyTmpfsMountAndCapacity(
             "none /tmp_bt tmpfs rw,relatime 0 0",
-            M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES,
+            M3PayloadRegistry.resolve(M3PayloadRegistry.DEFAULT_PAYLOAD_ID).flavor.sizeBytes,
         )
         org.junit.Assert.assertNull(noSize)
 
@@ -323,7 +324,7 @@ class M3ValidationTest {
         try {
             M3Validation.verifyTmpfsMountAndCapacity(
                 "none /tmp_bt tmpfs rw,sync,dirsync,noatime,size=1024k 0 0",
-                M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES,
+                M3PayloadRegistry.resolve(M3PayloadRegistry.DEFAULT_PAYLOAD_ID).flavor.sizeBytes,
             )
         } catch (e: com.example.myapplication.camera.M3ValidationException) {
             tooSmall = e.code == "TMPBT_INSUFFICIENT_SPACE"
@@ -334,7 +335,7 @@ class M3ValidationTest {
         try {
             M3Validation.verifyTmpfsMountAndCapacity(
                 "/dev/mmcblk0p1 /tmp_bt ext4 rw 0 0",
-                M3Validation.EXPECTED_PAYLOAD_SIZE_BYTES,
+                M3PayloadRegistry.resolve(M3PayloadRegistry.DEFAULT_PAYLOAD_ID).flavor.sizeBytes,
             )
         } catch (e: com.example.myapplication.camera.M3ValidationException) {
             notTmpfs = e.code == "TMPBT_NOT_TMPFS"

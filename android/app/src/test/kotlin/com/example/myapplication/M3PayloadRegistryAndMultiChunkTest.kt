@@ -145,41 +145,40 @@ class M3PayloadRegistryAndMultiChunkTest {
     }
 
     @Test
-    fun registryEntriesAreUniqueCompleteAndPreventCrossVersionPairing() {
+    fun registryContainsOnlyPhysicallyValidatedV363FullAndRejectsLegacyIds() {
         val catalogue = M3PayloadRegistry.listCatalogue()
-        assertEquals(2, catalogue.size)
-        val ids = catalogue.map { it.flavor.id }.toSet()
-        assertEquals(2, ids.size)
-        assertTrue(ids.contains(M3PayloadRegistry.PAYLOAD_ID_V363_FULL))
-        assertTrue(ids.contains(M3PayloadRegistry.PAYLOAD_ID_LEGACY_EN))
+        assertEquals(1, catalogue.size)
 
-        val v363 = M3PayloadRegistry.resolve(M3PayloadRegistry.PAYLOAD_ID_V363_FULL)
-        assertEquals(M3PayloadRegistry.RELEASE_V363, v363.releaseSet.releaseVersion)
-        assertEquals(PayloadTransportMode.MULTI_CHUNK, v363.flavor.transportMode)
-        assertNotNull(M3PayloadRegistry.requireKernelModuleSpec(v363))
-        assertNull(v363.releaseSet.dualHudPayload)
+        val full = M3PayloadRegistry.resolve(M3PayloadRegistry.PAYLOAD_ID_V363_FULL)
+        assertEquals(setOf(M3PayloadRegistry.PAYLOAD_ID_V363_FULL), catalogue.map { it.flavor.id }.toSet())
+        assertEquals(M3PayloadRegistry.DEFAULT_PAYLOAD_ID, full.flavor.id)
+        assertEquals(M3PayloadRegistry.RELEASE_V363, full.releaseSet.releaseVersion)
+        assertEquals(PayloadTransportMode.MULTI_CHUNK, full.flavor.transportMode)
+        assertEquals(PayloadValidationStatus.PHYSICALLY_VALIDATED, full.flavor.validationStatus)
+        assertEquals(M3PayloadRegistry.V363_FULL_SIZE_BYTES, full.flavor.sizeBytes)
+        assertEquals(M3PayloadRegistry.V363_FULL_SHA256, full.flavor.sha256Hex)
+        assertNotNull(M3PayloadRegistry.requireKernelModuleSpec(full))
+        assertNotNull(full.releaseSet.lutBundle)
+        assertNull(full.releaseSet.dualHudPayload)
 
-        val legacy = M3PayloadRegistry.resolve(M3PayloadRegistry.PAYLOAD_ID_LEGACY_EN)
-        assertEquals(M3PayloadRegistry.RELEASE_LEGACY_310, legacy.releaseSet.releaseVersion)
-        assertEquals(PayloadTransportMode.SINGLE_CHUNK, legacy.flavor.transportMode)
-        assertNotNull(legacy.releaseSet.dualHudPayload)
-        try {
-            M3PayloadRegistry.requireKernelModuleSpec(legacy)
-            fail("Expected KMOD_UNAVAILABLE_FOR_RELEASE_SET for legacy_en")
-        } catch (e: M3ValidationException) {
-            assertEquals("KMOD_UNAVAILABLE_FOR_RELEASE_SET", e.code)
+        // Config defaults must stay synchronized with the exact selected registry entry.
+        val defaultConfig = M3DeployConfig()
+        assertEquals(full.flavor.id, defaultConfig.payloadId)
+        assertEquals(full.releaseSet.releaseVersion, defaultConfig.releaseVersion)
+        assertEquals(full.flavor.sizeBytes, defaultConfig.expectedSizeBytes)
+        assertEquals(full.flavor.sha256Hex, defaultConfig.expectedSha256Hex)
+
+        assertEquals(full.flavor.id, M3PayloadRegistry.resolve(null).flavor.id)
+        assertEquals(full.flavor.id, M3PayloadRegistry.resolve("  ").flavor.id)
+
+        for (unknownId in listOf("legacy_en", "../etc/passwd")) {
+            try {
+                M3PayloadRegistry.resolve(unknownId)
+                fail("Expected UNKNOWN_PAYLOAD_ID for '$unknownId'")
+            } catch (e: M3ValidationException) {
+                assertEquals("UNKNOWN_PAYLOAD_ID", e.code)
+            }
         }
-
-        try {
-            M3PayloadRegistry.resolve("../etc/passwd")
-            fail("Expected UNKNOWN_PAYLOAD_ID")
-        } catch (e: M3ValidationException) {
-            assertEquals("UNKNOWN_PAYLOAD_ID", e.code)
-        }
-
-        // Null / blank resolves to conservative default
-        assertEquals(M3PayloadRegistry.DEFAULT_PAYLOAD_ID, M3PayloadRegistry.resolve(null).flavor.id)
-        assertEquals(M3PayloadRegistry.DEFAULT_PAYLOAD_ID, M3PayloadRegistry.resolve("  ").flavor.id)
     }
 
     @Test
